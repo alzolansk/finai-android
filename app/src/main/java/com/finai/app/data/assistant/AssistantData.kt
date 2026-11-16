@@ -117,6 +117,7 @@ class AssistantActionExecutor(private val db: FinaiDatabase, private val reposit
         is RowChange.Watch -> c.before == null || now.watches.firstOrNull { it.id == c.before!!.id } == c.before
         is RowChange.Memory -> c.before == null || now.memory.firstOrNull { it.id == c.before!!.id } == c.before
         is RowChange.Plan -> c.before == null || now.plans.firstOrNull { it.id == c.before!!.id } == c.before
+        is RowChange.CardBuy -> true
     }
 
     override suspend fun apply(plan: ActionPlan, key: String, conversationId: Long): ExecResult = try {
@@ -128,6 +129,7 @@ class AssistantActionExecutor(private val db: FinaiDatabase, private val reposit
                 return@withTransaction ExecResult(ActionStatus.Conflict, message = "Um dos registros mudou enquanto eu preparava a alteração.")
             }
             var before = Rows(); var after = Rows()
+            val cardReceipts = JSONArray()
             fun newId(given: Long, generated: Long) = if (given == 0L) generated else given
             plan.changes.forEach { c ->
                 when (c) {
@@ -172,9 +174,16 @@ class AssistantActionExecutor(private val db: FinaiDatabase, private val reposit
                         val a = c.after
                         if (a == null) db.planoDao().delete(c.before!!.id) else after = after.copy(plans = after.plans + a.copy(id = newId(a.id, db.planoDao().upsert(a))))
                     }
+                    is RowChange.CardBuy -> {
+                        // O mesmo caminho do formulário: itens, faturas e a conta de cada fatura.
+                        val r = repository.salvarCompraCartao(c.entry, c.payment)
+                        cardReceipts.put(JSONObject().put("tx", JSONArray(r.transactionIds)).put("created", JSONArray(r.createdInvoiceIds))
+                            .put("touched", JSONArray(r.touchedInvoiceIds)).put("date", r.agendaDate.toString()))
+                    }
                 }
             }
-            val receipt = JSONObject().put("before", before.encode()).put("after", after.encode()).toString()
+            val receipt = JSONObject().put("before", before.encode()).put("after", after.encode())
+                .apply { if (cardReceipts.length() > 0) put("card", cardReceipts) }.toString()
             val id = actions.insert(AcaoAssistenteEntity(chave = key, conversaId = conversationId, tipo = plan.request.name, resumo = plan.summary,
                 recibo = receipt, estado = APPLIED, criadoEm = System.currentTimeMillis()))
             actions.prune(KEEP)
@@ -205,6 +214,24 @@ class AssistantActionExecutor(private val db: FinaiDatabase, private val reposit
                 // Linha que a ação excluiu não pode ter voltado com outro conteúdo.
                 before.tx.filter { b -> after.tx.none { it.id == b.id } }.all { b -> now.tx.none { it.id == b.id } }
             if (!untouched) return@withTransaction ExecResult(ActionStatus.Conflict, action.id, "esse registro foi alterado depois, então desfazer agora apagaria a mudança mais nova. Ajuste pela Agenda ou por Planos.")
+            // Compra no cartão: desfaz pelo recibo do repositório (tira os itens e recalcula ou apaga as faturas).
+            json.optJSONArray("card")?.let { arr ->
+                fun longs(o: JSONObject, key: String) = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getLong(it) } }.orEmpty()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val ids = longs(o, "tx")
+                    if (db.transacaoDao().getAll().count { it.id in ids } != ids.size) {
+                        return@withTransaction ExecResult(ActionStatus.Conflict, action.id, "essa compra foi alterada depois. Ajuste pela fatura, na Agenda.")
+                    }
+                    try {
+                        repository.desfazer(com.finai.app.domain.EntryReceipt(
+                            com.finai.app.domain.TransactionType.Gasto, ids, LocalDate.parse(o.getString("date")), longs(o, "created"), longs(o, "touched"),
+                        ))
+                    } catch (e: IllegalArgumentException) {
+                        return@withTransaction ExecResult(ActionStatus.Conflict, action.id, "a fatura dessa compra já foi marcada como paga. Reabra a fatura na Agenda para desfazer.")
+                    }
+                }
+            }
             after.tx.filter { a -> before.tx.none { it.id == a.id } }.forEach { db.transacaoDao().delete(it) }
             before.tx.forEach { db.transacaoDao().upsert(it) }
             after.bills.filter { a -> before.bills.none { it.id == a.id } }.forEach { db.contaDao().delete(it) }

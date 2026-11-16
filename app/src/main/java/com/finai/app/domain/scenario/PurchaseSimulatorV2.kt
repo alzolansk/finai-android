@@ -7,6 +7,8 @@ import com.finai.app.domain.CashFlowTimeline
 import com.finai.app.domain.CycleSource
 import com.finai.app.domain.MONTH_ABBREV_PT
 import com.finai.app.domain.balance.AccountBalance
+import com.finai.app.domain.projection.CashFlowProjection
+import com.finai.app.domain.projection.VariableProvision
 import com.finai.app.util.formatBrl0
 import java.time.LocalDate
 import java.time.YearMonth
@@ -34,6 +36,12 @@ data class PurchaseOption(
     val months: List<MonthLow>,
     val worst: MonthLow,
     val verdict: PurchaseVerdictV2,
+    /**
+     * A segunda conta, ao lado: o pior mês com a compra **e** a estimativa dos gastos do dia a dia
+     * (a mesma do "quanto posso guardar"). Não muda o veredito, que continua sendo o da Agenda;
+     * nula sem histórico para estimar.
+     */
+    val worstWithEstimate: MonthLow? = null,
 ) {
     /** Folga depois da margem no pior mês. */
     fun slackCents(marginCents: Long): Long = worst.withCents - marginCents
@@ -47,7 +55,24 @@ data class PurchaseSimulation(
     val best: PurchaseWay?,
     /** Meses de atraso nas metas = valor ÷ quanto cabe guardar; igual para qualquer forma. */
     val goalDelayMonths: Int?,
+    /** Média mensal estimada dos gastos do dia a dia usada na segunda conta; nula sem histórico. */
+    val estimateMonthlyCents: Long? = null,
 ) {
+    /**
+     * A conta com o dia a dia, só quando ela diz algo diferente do veredito: a compra cabe pela
+     * Agenda, mas com os gastos de costume o saldo fica abaixo da margem. É o que explica o "Cabe"
+     * aqui e o "não dá para guardar" no assistente.
+     */
+    fun estimateNote(o: PurchaseOption): String? {
+        val e = o.worstWithEstimate ?: return null
+        val monthly = estimateMonthlyCents ?: return null
+        if (o.verdict == PurchaseVerdictV2.NaoCabe || e.withCents >= marginCents) return null
+        val month = MONTH_ABBREV_PT[e.month.monthValue - 1].lowercase()
+        val tail = if (e.withCents < 0) "faltariam ${formatBrl0(-e.withCents / 100.0)} em $month"
+        else "o menor saldo ficaria em ${formatBrl0(e.withCents / 100.0)} em $month, abaixo da margem"
+        return "Contando seus gastos do dia a dia (cerca de ${formatBrl0(monthly / 100.0)} por mês, estimativa fora da Agenda), $tail."
+    }
+
     fun option(way: PurchaseWay): PurchaseOption? = options.firstOrNull { it.way == way }
 
     fun sentence(o: PurchaseOption): String {
@@ -65,7 +90,7 @@ data class PurchaseSimulation(
     fun factsBlock(name: String): String = buildString {
         appendLine("Simulação de compra${if (name.isNotBlank()) " ($name)" else ""}: ${formatBrl0(valueCents / 100.0)}. Margem de segurança: ${formatBrl0(marginCents / 100.0)}.")
         options.forEach { o ->
-            appendLine("- ${o.way.label}: ${o.verdict.label}. ${if (o.way.installments > 1) "${o.way.installments} parcelas de ${formatBrl0(o.installmentCents / 100.0)}. " else "Total ${formatBrl0(o.totalCents / 100.0)}. "}${sentence(o)}")
+            appendLine("- ${o.way.label}: ${o.verdict.label}. ${if (o.way.installments > 1) "${o.way.installments} parcelas de ${formatBrl0(o.installmentCents / 100.0)}. " else "Total ${formatBrl0(o.totalCents / 100.0)}. "}${sentence(o)}" + (estimateNote(o)?.let { " $it" } ?: ""))
         }
         best?.let { appendLine("Melhor forma (menos parcelas entre as que cabem): ${it.label}.") } ?: appendLine("Nenhuma forma cabe hoje.")
         goalDelayMonths?.let { appendLine("Efeito nas metas: cerca de $it ${if (it == 1) "mês" else "meses"} de atraso, igual em qualquer forma de pagamento.") }
@@ -97,6 +122,8 @@ object PurchaseSimulatorV2 {
         monthlyInterestPercent: Double = 0.0,
         fitsToSaveCents: Long? = null,
         ways: List<PurchaseWay> = WAYS,
+        /** Estimativa dos gastos do dia a dia, para a segunda conta ([PurchaseOption.worstWithEstimate]). */
+        provision: VariableProvision? = null,
     ): PurchaseSimulation {
         val current = YearMonth.from(today)
         val end = current.plusMonths(HORIZON_MONTHS.toLong()).atEndOfMonth()
@@ -116,17 +143,20 @@ object PurchaseSimulatorV2 {
         val baseByDay = ahead.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
         val days = generateSequence(today) { it.plusDays(1) }.takeWhile { !it.isAfter(end) }.toList()
 
-        fun lows(extra: Map<LocalDate, Long>): Map<YearMonth, Long> {
+        val estimateByDay = provision?.let { CashFlowProjection.provisionByDay(it, contas, transacoes, dividas, today, end) }.orEmpty()
+
+        fun lows(extra: Map<LocalDate, Long>, estimate: Boolean = false): Map<YearMonth, Long> {
             var level = account
             val out = LinkedHashMap<YearMonth, Long>()
             days.forEach { d ->
-                level += (baseByDay[d] ?: 0L) - (extra[d] ?: 0L)
+                level += (baseByDay[d] ?: 0L) - (extra[d] ?: 0L) - (if (estimate) estimateByDay[d] ?: 0L else 0L)
                 val m = YearMonth.from(d)
                 out[m] = minOf(out[m] ?: Long.MAX_VALUE, level)
             }
             return out
         }
         val without = lows(emptyMap())
+        val withoutEstimated = if (provision != null) lows(emptyMap(), estimate = true) else null
         val due = (firstCardDue?.takeIf { !it.isBefore(today) } ?: today.plusMonths(1))
 
         val options = ways.map { way ->
@@ -159,11 +189,15 @@ object PurchaseSimulatorV2 {
                 slack < TIGHT_CENTS -> PurchaseVerdictV2.Apertado
                 else -> PurchaseVerdictV2.Cabe
             }
-            PurchaseOption(way, total, installment, if (way.isPix) today else due, months, worst, verdict)
+            val estimated = withoutEstimated?.let { base ->
+                val e = lows(payments, estimate = true)
+                base.keys.map { MonthLow(it, base.getValue(it), e.getValue(it)) }.minByOrNull { it.withCents }
+            }
+            PurchaseOption(way, total, installment, if (way.isPix) today else due, months, worst, verdict, estimated)
         }
         val best = options.filter { it.verdict == PurchaseVerdictV2.Cabe }.minByOrNull { it.way.installments }?.way
             ?: options.filter { it.verdict == PurchaseVerdictV2.Apertado }.minByOrNull { it.way.installments }?.way
         val delay = fitsToSaveCents?.takeIf { it > 0 }?.let { ceil(valueCents.toDouble() / it).toInt() }
-        return PurchaseSimulation(valueCents, marginCents, options, best, delay)
+        return PurchaseSimulation(valueCents, marginCents, options, best, delay, provision?.monthlyAverageCents)
     }
 }

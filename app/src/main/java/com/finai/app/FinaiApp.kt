@@ -757,6 +757,9 @@ fun FinaiApp(
                         firstCardDue = card?.let { com.finai.app.domain.EntryOptions.resolveCardDue(it, today, financeState.rawFaturasCartao, financeState.rawContas).date },
                         pixDiscountPercent = discount,
                         fitsToSaveCents = financeState.v2?.capacity?.cabeGuardarCents,
+                        provision = com.finai.app.domain.projection.VariableProvision.of(
+                            financeState.rawContas, financeState.rawTransacoes, financeState.rawDividas, today,
+                        ),
                     )
                 },
                 onLaunch = { name, option, card ->

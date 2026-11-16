@@ -241,7 +241,8 @@ object AssistantTools {
                 val ways = (PurchaseSimulatorV2.WAYS + listOfNotNull(n?.takeIf { it in 1..24 }?.let(::PurchaseWay))).distinct().sortedBy { it.installments }
                 if (cents <= 0) ToolResult("simulação de compra", "Faltou o valor da compra para simular.")
                 else ToolResult("compra de ${formatBrl0(cents / 100.0)}", PurchaseSimulatorV2.simulate(s.contas, s.transacoes, s.dividas, today, cents, s.marginCents,
-                    fitsToSaveCents = s.capacity.cabeGuardarCents, ways = ways).factsBlock(""))
+                    fitsToSaveCents = s.capacity.cabeGuardarCents, ways = ways,
+                    provision = com.finai.app.domain.projection.VariableProvision.of(s.contas, s.transacoes, s.dividas, today)).factsBlock(""))
             }
             "montar_plano" -> PlanBuilder.build(s, cents(a["valor_extra"], today))
             "revisar_meta" -> goalReview(s, a["meta"].orEmpty())

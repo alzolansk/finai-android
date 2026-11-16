@@ -43,6 +43,23 @@ object Reconciliation {
         return (if (negative) "-" else "") + int + "," + padded.takeLast(2)
     }
 
+    /**
+     * O que o campo guarda enquanto a pessoa digita: só os dígitos (e o "-" na frente). A máscara é
+     * desenhada por cima ([mask]) sem reescrever o texto que o teclado edita; reescrever a cada tecla
+     * fazia o teclado reiniciar a entrada e o app parava de responder.
+     */
+    fun digits(raw: String): String {
+        val negative = raw.trim().startsWith("-")
+        val all = raw.filter { it.isDigit() }
+        val digits = all.trimStart('0').take(11).ifEmpty { if (all.isEmpty()) "" else "0" }
+        return (if (negative) "-" else "") + digits
+    }
+
+    /** [mask] para exibir: zero digitado aparece como "0,00" (é um saldo válido). */
+    fun display(raw: String): String = mask(raw).let { m ->
+        if (raw.any(Char::isDigit) && m.none(Char::isDigit)) m + "0,00" else m
+    }
+
     /** O valor da máscara em centavos; nulo se vazio ou só o sinal. */
     fun parse(masked: String): Long? {
         val digits = masked.filter { it.isDigit() }

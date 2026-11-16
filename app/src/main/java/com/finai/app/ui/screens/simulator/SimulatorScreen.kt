@@ -136,6 +136,10 @@ fun SimulatorScreen(
                         },
                         fontSize = 17.sp, fontWeight = FontWeight.Bold, color = FinaiColors.TextPrimary, modifier = Modifier.padding(top = 10.dp))
                     Text(simulation.sentence(selected), fontSize = 13.5.sp, color = FinaiColors.TextSecondary, modifier = Modifier.padding(top = 4.dp))
+                    // A outra conta, ao lado: a mesma estimativa do "quanto posso guardar". Não muda o veredito.
+                    simulation.estimateNote(selected)?.let { note ->
+                        Text(note, fontSize = 13.sp, color = FinaiColors.AmberDark, modifier = Modifier.padding(top = 6.dp).testTag("sim-estimate"))
+                    }
                     V2BarChart(
                         selected.months.map { m ->
                             ChartColumn(MONTH_ABBREV_PT[m.month.monthValue - 1].lowercase(), listOf(m.withCents to if (m.month == selected.worst.month) color else FinaiColors.TextDisabled),
@@ -161,7 +165,7 @@ fun SimulatorScreen(
                     if (nextIncomeLabel != null) ActionButton("Lembrar depois do $nextIncomeLabel", { onRemindLater(name.trim(), simulation.valueCents) }, Modifier.weight(1f))
                     ActionButton("Perguntar", { onAsk(name.trim(), simulation) }, Modifier.weight(if (nextIncomeLabel != null) 0.6f else 1f))
                 }
-                Text("Conta com o que já está lançado para os próximos 6 meses. Aportes planejados das metas não entram como saída.", fontSize = 12.sp, color = FinaiColors.TextMuted)
+                Text("O veredito conta com o que já está lançado na Agenda para os próximos 6 meses. Gastos do dia a dia ainda não lançados aparecem à parte, como estimativa. Aportes planejados das metas não entram como saída.", fontSize = 12.sp, color = FinaiColors.TextMuted)
             }
         }
     }

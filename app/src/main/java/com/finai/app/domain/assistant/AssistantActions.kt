@@ -52,6 +52,11 @@ sealed interface RowChange {
     data class Watch(val before: AcompanhamentoEntity?, val after: AcompanhamentoEntity?) : RowChange
     data class Memory(val before: MemoriaEntity?, val after: MemoriaEntity?) : RowChange
     data class Plan(val before: PlanoEntity?, val after: PlanoEntity?) : RowChange
+    /**
+     * Compra no cartão: não é uma linha só. O executor grava pelo repositório (itens, faturas e a
+     * conta de cada fatura) e guarda o recibo dele para o Desfazer.
+     */
+    data class CardBuy(val entry: TransacaoEntity, val payment: com.finai.app.domain.CardPayment) : RowChange
 }
 
 enum class PlanState {
@@ -108,6 +113,7 @@ object ActionPlanner {
     const val CONTRIBUTE = "guardar_meta"
     const val CREATE_ENTRY = "criar_lancamento"
     const val CREATE_INSTALLMENTS = "criar_parcelado"
+    const val CREATE_CARD = "comprar_cartao"
     const val UPDATE_ENTRY = "atualizar_lancamento"
     const val UPDATE_SERIES = "atualizar_serie"
     const val DELETE_ENTRY = "excluir_lancamento"
@@ -121,7 +127,7 @@ object ActionPlanner {
     const val UNDO = "desfazer"
 
     val NAMES = setOf(
-        RECEIVE_INCOME, SPLIT_INCOME, MOVE_INCOME, PAY_BILL, REOPEN_BILL, PAY_INSTALLMENT, CONTRIBUTE, CREATE_ENTRY, CREATE_INSTALLMENTS, UPDATE_ENTRY, UPDATE_SERIES, DELETE_ENTRY,
+        RECEIVE_INCOME, SPLIT_INCOME, MOVE_INCOME, PAY_BILL, REOPEN_BILL, PAY_INSTALLMENT, CONTRIBUTE, CREATE_ENTRY, CREATE_INSTALLMENTS, CREATE_CARD, UPDATE_ENTRY, UPDATE_SERIES, DELETE_ENTRY,
         CREATE_GOAL, UPDATE_GOAL, SET_BUDGET, CREATE_WATCH, CANCEL_WATCH, REMEMBER, SAVE_PLAN, UNDO,
     )
 
@@ -141,6 +147,7 @@ object ActionPlanner {
         {"acao":"guardar_meta","meta":"viagem","valor":"200"}
         {"acao":"criar_lancamento","frase":"gastei 45 no mercado hoje no débito"}
         {"acao":"criar_parcelado","frase":"274 na shein em 4 parcelas quinzenais começando hoje"}  (compra parcelada FORA do cartão: boleto, Pix, carnê; cria um gasto por parcela na data de cada uma)
+        {"acao":"comprar_cartao","frase":"tênis de 300 no nubank em 3x"}  (compra NO CARTÃO de crédito, à vista ou parcelada: entra na fatura; opcionais: "cartao","parcelas","vencimento":"10/12")
         {"acao":"atualizar_lancamento","texto":"internet","valor":"120"}  (só esta ocorrência; opcionais: "data","categoria","mes":"2026-11")
         {"acao":"atualizar_serie","texto":"internet","dia":"10"}  (esta e as próximas; só se o usuário disser "daqui para frente/todo mês")
         {"acao":"excluir_lancamento","texto":"uber","data":"ontem"}
@@ -220,6 +227,7 @@ object ActionPlanner {
             CONTRIBUTE -> contribute(request, s)
             CREATE_ENTRY -> createEntry(request, s)
             CREATE_INSTALLMENTS -> InstallmentEntries.plan(request, s)
+            CREATE_CARD -> CardEntries.plan(request, s)
             UPDATE_ENTRY -> updateEntry(request, s)
             UPDATE_SERIES -> updateSeries(request, s)
             DELETE_ENTRY -> deleteEntry(request, s)
@@ -634,6 +642,10 @@ object ActionPlanner {
         if (draft.type == TransactionType.Transferencia) {
             return contribute(ActionRequest(CONTRIBUTE, listOfNotNull(draft.goalName?.let { "meta" to it }, draft.cents?.let { "valor" to Fmt.arg(it) },
                 "data" to draft.date.toString()).toMap()), s)
+        }
+        // No cartão (dito, ou "em 3x"): entra na fatura, pelo mesmo caminho do formulário.
+        if (draft.type == TransactionType.Gasto && draft.payment?.isCard == true && draft.cents != null) {
+            return CardEntries.plan(request.copy(name = CREATE_CARD), s)
         }
         val entry = entryOf(draft, s) ?: return unsupported(request, title, "form")
         if (entry.data.toLocalDate().isAfter(today)) return unsupported(request, title, "form")

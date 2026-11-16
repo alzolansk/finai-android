@@ -248,7 +248,7 @@ class AssistantOrchestrator(
         return when (plan.state) {
             PlanState.Unsupported -> {
                 // Lançamento que precisa do formulário (cartão, categoria): o cartão "Lançamento pronto".
-                if (request.name == ActionPlanner.CREATE_ENTRY && plan.summary == "form") {
+                if ((request.name == ActionPlanner.CREATE_ENTRY || request.name == ActionPlanner.CREATE_CARD) && plan.summary == "form") {
                     val draft = QuickEntryParser.parse(request.args["frase"].orEmpty(), s.today, s.quick)
                     sessions.save(turn.conversationId, session.copy(pending = null))
                     return AssistantReply(QuickEntryParser.chatReply(draft, s.today), pendingEntry = draft)

@@ -28,9 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -112,8 +114,9 @@ fun ReconcileSheet(
                 Text("Saldo no banco", color = FinaiColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 Text("R$", color = EntryMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 8.dp))
                 BasicTextField(
-                    // O cursor fica sempre no fim: a máscara reescreve o texto e os dígitos entram em ordem.
-                    value = TextFieldValue(bank, TextRange(bank.length)), onValueChange = { bank = Reconciliation.mask(it.text); error = null },
+                    // O campo guarda só os dígitos; a máscara é desenhada por cima (CentsMask).
+                    value = bank, onValueChange = { bank = Reconciliation.digits(it); error = null },
+                    visualTransformation = CentsMask,
                     enabled = !saving, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     textStyle = TextStyle(color = EntryInk, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.End),
@@ -188,3 +191,18 @@ fun ReconcileSheet(
 }
 
 private const val DEFAULT_ACCOUNT = "Carteira"
+
+/**
+ * Mostra os dígitos digitados como "1.234,56" com o cursor sempre no fim. O texto do campo continua
+ * sendo só os dígitos, então o teclado e o app nunca discordam do que está escrito.
+ */
+internal object CentsMask : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val shown = Reconciliation.display(text.text)
+        val original = text.text.length
+        return TransformedText(AnnotatedString(shown), object : OffsetMapping {
+            override fun originalToTransformed(offset: Int) = shown.length
+            override fun transformedToOriginal(offset: Int) = original
+        })
+    }
+}

@@ -154,12 +154,9 @@ private fun BankReconciliation(registeredCents: Long, accounts: List<String>, la
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             accounts.ifEmpty { listOf("Carteira") }.forEach { name -> FilterChip(selected = name == account, onClick = { account = name }, enabled = !saving, label = { Text(name) }) }
         }
-        OutlinedTextField(bank, {
-            val masked = Reconciliation.mask(it)
-            // Zero digitado é um saldo válido; vazio continua sendo ausência de valor.
-            bank = if (masked.isBlank() && it.any(Char::isDigit)) "0,00" else masked
-            message = null
-        }, label = { Text("Saldo no banco agora") }, enabled = !saving, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        OutlinedTextField(bank, { bank = Reconciliation.digits(it); message = null },
+            label = { Text("Saldo no banco agora") }, enabled = !saving, visualTransformation = com.finai.app.ui.components.CentsMask,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
         Text(if (diff == null) "Digite o saldo do banco." else "Diferença: ${money(diff)}. ${if (diff == 0L) "Apenas a data será registrada." else "O ajuste será lançado ao conferir."}", color = FinaiColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
         V2Button(if (saving) "Salvando…" else "Conferir", {
             if (cents != null && !saving) {

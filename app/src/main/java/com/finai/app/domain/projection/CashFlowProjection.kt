@@ -133,7 +133,7 @@ data class CashFlowProjection(
          * faltam (a partir de amanhã no mês atual). O que já foi lançado ou já está numa fatura
          * do mês desconta da média, para não contar duas vezes.
          */
-        private fun provisionByDay(
+        internal fun provisionByDay(
             p: VariableProvision, contas: List<ContaEntity>, transacoes: List<TransacaoEntity>, dividas: List<DividaEntity>,
             today: LocalDate, end: LocalDate,
         ): Map<LocalDate, Long> {
