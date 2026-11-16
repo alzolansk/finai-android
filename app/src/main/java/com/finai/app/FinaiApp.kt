@@ -334,6 +334,14 @@ fun FinaiApp(
     val entryAccounts = remember(financeState.rawTransacoes, entryCards, knownAccounts) {
         com.finai.app.domain.EntryOptions.recentAccounts(financeState.rawTransacoes, entryCards, knownAccounts)
     }
+    // O saldo de hoje por conta: a conciliação compara o banco com a conta escolhida.
+    val accountSplit = remember(financeState.rawContas, financeState.rawTransacoes, financeState.rawDividas, entryAccounts) {
+        runCatching {
+            com.finai.app.domain.balance.AccountBalance.byAccount(
+                financeState.rawContas, financeState.rawTransacoes, financeState.rawDividas, java.time.LocalDate.now(), entryAccounts,
+            )
+        }.getOrNull()
+    }
     // Compras dentro de cada fatura, por conta: "cartão · 14 compras" nas linhas da Agenda.
     val invoiceItemCounts = remember(financeState.rawTransacoes, financeState.rawFaturasCartao) {
         val contaDaFatura = financeState.rawFaturasCartao.associate { it.id to it.contaId }
@@ -808,7 +816,8 @@ fun FinaiApp(
                 accounts = entryAccounts,
                 onBack = viewModel::closeSpendExplanation,
                 onMargin = { financeViewModel.setSafetyMargin(it) },
-                onReconcile = { account, cents -> financeViewModel.reconcile(account, cents, financeState.agendaBalance?.todayCents ?: 0L) },
+                onReconcile = { account, cents, registered -> financeViewModel.reconcile(account, cents, registered) },
+                split = accountSplit,
             )
         }
 
@@ -1274,9 +1283,8 @@ fun FinaiApp(
                 registeredCents = financeState.agendaBalance!!.todayCents,
                 accounts = entryAccounts,
                 onDismiss = { showReconcile = false },
-                onConfirm = { account, bankCents ->
-                    financeViewModel.reconcile(account, bankCents, financeState.agendaBalance!!.todayCents)
-                },
+                onConfirm = { account, bankCents, registered -> financeViewModel.reconcile(account, bankCents, registered) },
+                split = accountSplit,
             )
         }
 

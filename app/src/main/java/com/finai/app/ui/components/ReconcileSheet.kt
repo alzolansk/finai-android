@@ -62,8 +62,10 @@ fun ReconcileSheet(
     registeredCents: Long,
     accounts: List<String>,
     onDismiss: () -> Unit,
-    onConfirm: suspend (account: String, bankCents: Long) -> Unit,
+    onConfirm: suspend (account: String, bankCents: Long, registeredCents: Long) -> Unit,
     today: LocalDate = LocalDate.now(),
+    /** O saldo repartido por conta; com mais de uma conta, a comparação é com o saldo da escolhida. */
+    split: com.finai.app.domain.balance.AccountSplit? = null,
 ) {
     var bank by rememberSaveable { mutableStateOf("") }
     var account by rememberSaveable { mutableStateOf(accounts.firstOrNull().orEmpty().ifBlank { DEFAULT_ACCOUNT }) }
@@ -71,15 +73,18 @@ fun ReconcileSheet(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
+    val perAccount = accounts.size > 1 && split != null
+    val registered = if (perAccount) split?.of(account) ?: registeredCents else registeredCents
     val bankCents = Reconciliation.parse(bank)
-    val diff = Reconciliation.difference(bankCents, registeredCents)
+    val diff = Reconciliation.difference(bankCents, registered)
     val tone = diffTone(diff)
     val zero = diff == 0L
 
     EntrySheet("Conciliar saldo", onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text(
-                "Conta $account · abra o app do banco e digite o saldo exibido agora.",
+                if (perAccount) "Escolha a conta, abra o app do banco e digite o saldo dela agora."
+                else "Conta $account · abra o app do banco e digite o saldo exibido agora.",
                 color = EntryMuted, fontSize = 13.sp, lineHeight = 19.sp,
             )
             if (accounts.size > 1) {
@@ -103,8 +108,8 @@ fun ReconcileSheet(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(FinaiColors.SurfaceMuted).padding(horizontal = 14.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Saldo registrado no FinAI", color = FinaiColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Text(reais(registeredCents), color = EntryInk, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(if (perAccount) "No FinAI, em \"$account\"" else "Saldo registrado no FinAI", color = FinaiColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(reais(registered), color = EntryInk, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(FinaiColors.Surface)
@@ -128,6 +133,13 @@ fun ReconcileSheet(
                             inner()
                         }
                     },
+                )
+            }
+
+            if (perAccount && split != null) {
+                Text(
+                    "Saldo geral: ${reais(registeredCents)}. Contas, faturas e parcelas pagas sem dizer a conta contam em \"${split.main}\".",
+                    color = EntryMuted, fontSize = 12.sp, lineHeight = 17.sp,
                 )
             }
 
@@ -175,7 +187,7 @@ fun ReconcileSheet(
                         if (closes || bankCents == null) { onDismiss() } else {
                             saving = true; error = null
                             scope.launch {
-                                try { onConfirm(account, bankCents); onDismiss() }
+                                try { onConfirm(account, bankCents, registered); onDismiss() }
                                 catch (e: CancellationException) { throw e }
                                 catch (e: Exception) { error = "Não foi possível lançar o ajuste. Tente novamente." }
                                 finally { saving = false }

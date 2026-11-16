@@ -68,4 +68,54 @@ object AccountBalance {
             .filter { settled(it, today) }
             .sumOf { it.cents }
     }
+
+    /**
+     * O saldo de hoje repartido por conta, para conferir com o banco uma conta de cada vez. A soma
+     * das partes é sempre [todayCents].
+     *
+     * Cada lançamento vai para a conta dele ([TransacaoEntity.contaOrigem]); transferência entre
+     * contas sai de uma e entra na outra. O que não diz a conta (conta a pagar, fatura, parcela
+     * paga, receita lançada com o nome de quem pagou) fica na **conta principal**: a da renda
+     * principal quando ela é uma das [accounts], senão a primeira da lista (a usada por último).
+     */
+    fun byAccount(
+        contas: List<ContaEntity>,
+        transacoes: List<TransacaoEntity>,
+        dividas: List<DividaEntity>,
+        today: LocalDate,
+        accounts: List<String>,
+    ): AccountSplit {
+        fun key(name: String?) = name.orEmpty().trim().lowercase()
+        val known = accounts.filter { it.isNotBlank() }.distinctBy(::key)
+        val main = transacoes.filter { it.rendaPrincipal }.maxByOrNull { it.data }?.contaOrigem?.let { said -> known.firstOrNull { key(it) == key(said) } }
+            ?: known.firstOrNull() ?: return AccountSplit("", emptyList())
+        val totals = LinkedHashMap<String, Long>().apply { known.forEach { put(key(it), 0L) } }
+        fun add(account: String?, cents: Long) {
+            val k = key(account).takeIf { it in totals } ?: key(main)
+            totals[k] = totals.getValue(k) + cents
+        }
+        val current = YearMonth.from(today)
+        val start = startMonthFor(transacoes, contas, today)
+        val months = ChronoUnit.MONTHS.between(start, current).toInt() + 1
+        CashFlowTimeline.monthMovements(contas, transacoes, dividas, today, months, from = start, paidOnPaymentDay = true)
+            .filter { settled(it, today) }
+            .forEach { m -> add((m.source as? CycleSource.Lancamento)?.transacao?.contaOrigem, m.cents) }
+        // Transferência entre contas não mexe no saldo geral, mas muda o de cada conta.
+        transacoes.filter {
+            it.tipo == com.finai.app.domain.TransactionType.Transferencia.name && it.objetivoId == null && !it.recorrente &&
+                !it.contaDestino.isNullOrBlank() && !it.data.toLocalDate().isAfter(today) && YearMonth.from(it.data.toLocalDate()) >= start
+        }.forEach { t -> add(t.contaOrigem, -t.valorCentavos); add(t.contaDestino, t.valorCentavos) }
+        return AccountSplit(main, known.map { AccountShare(it, totals.getValue(key(it))) })
+    }
+}
+
+/** O saldo de uma conta dentro do saldo geral ([AccountBalance.byAccount]). */
+data class AccountShare(val account: String, val cents: Long)
+
+data class AccountSplit(
+    /** A conta que recebe o que não diz de onde saiu (contas pagas, faturas, parcelas). */
+    val main: String,
+    val shares: List<AccountShare>,
+) {
+    fun of(account: String): Long? = shares.firstOrNull { it.account.trim().equals(account.trim(), ignoreCase = true) }?.cents
 }

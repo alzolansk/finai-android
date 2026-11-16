@@ -36,8 +36,9 @@ import java.time.LocalDate
 fun FreeExplainedScreen(
     free: FreeToSpend?, accountCents: Long, marginCents: Long, reconciliation: ReconciliationState?,
     accounts: List<String>, onBack: () -> Unit, onMargin: (Long) -> Unit,
-    onReconcile: suspend (String, Long) -> Unit,
+    onReconcile: suspend (String, Long, Long) -> Unit,
     today: LocalDate = LocalDate.now(),
+    split: com.finai.app.domain.balance.AccountSplit? = null,
 ) {
     BackHandler(onBack = onBack)
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -93,7 +94,7 @@ fun FreeExplainedScreen(
                 }
                 if (marginCents !in listOf(0L, 15_000L, 30_000L, 50_000L)) Text("Margem atual: ${money(marginCents)}", color = FinaiColors.TextSecondary)
             }
-            BankReconciliation(accountCents, accounts, reconciliation, today, onReconcile)
+            BankReconciliation(accountCents, accounts, reconciliation, today, split, onReconcile)
             Text(
                 if (free == null) "A sobra não some: o saldo continua entre meses e salários."
                 else "A sobra não some. Em ${dm(free.nextIncome.date)} entram ${money(free.nextIncome.cents)}${if (free.nextIncome.estimated) " (estimativa)" else ""}. O livre passa a ser calculado até a próxima renda, a partir do que estiver na conta.",
@@ -139,18 +140,21 @@ private fun DailyBalanceChart(f: FreeToSpend) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BankReconciliation(registeredCents: Long, accounts: List<String>, last: ReconciliationState?, today: LocalDate, onConfirm: suspend (String, Long) -> Unit) {
+private fun BankReconciliation(generalCents: Long, accounts: List<String>, last: ReconciliationState?, today: LocalDate, split: com.finai.app.domain.balance.AccountSplit?, onConfirm: suspend (String, Long, Long) -> Unit) {
     var bank by rememberSaveable { mutableStateOf("") }
     var account by rememberSaveable { mutableStateOf(accounts.firstOrNull() ?: "Carteira") }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    // Com mais de uma conta, o banco é comparado com o saldo da conta escolhida.
+    val perAccount = accounts.size > 1 && split != null
+    val registeredCents = if (perAccount) split?.of(account) ?: generalCents else generalCents
     val cents = Reconciliation.parse(bank)
     val diff = Reconciliation.difference(cents, registeredCents)
     V2Panel {
         Text("Conferir com o banco", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = FinaiColors.TextPrimary)
         Text("${reconciliationLabel(last, today).replaceFirstChar { it.titlecase() }}. Se o banco mostrar outro valor, a diferença vira um ajuste de saldo, fora dos gastos.", fontSize = 13.sp, color = FinaiColors.TextMuted, modifier = Modifier.padding(vertical = 10.dp))
-        if (accounts.size > 1) Text("Compare a soma dos saldos das suas contas. A conta abaixo recebe o ajuste; o saldo do FinAI é geral.", color = FinaiColors.TextMuted, fontSize = 12.sp)
+        if (perAccount) Text("Escolha a conta e compare com o saldo dela no banco: no FinAI, \"$account\" tem ${money(registeredCents)}. Contas, faturas e parcelas pagas sem dizer a conta contam em \"${split?.main}\".", color = FinaiColors.TextMuted, fontSize = 12.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             accounts.ifEmpty { listOf("Carteira") }.forEach { name -> FilterChip(selected = name == account, onClick = { account = name }, enabled = !saving, label = { Text(name) }) }
         }
@@ -162,7 +166,7 @@ private fun BankReconciliation(registeredCents: Long, accounts: List<String>, la
             if (cents != null && !saving) {
                 saving = true
                 scope.launch {
-                    try { onConfirm(account, cents); bank = ""; message = "Saldo conferido." }
+                    try { onConfirm(account, cents, registeredCents); bank = ""; message = "Saldo conferido." }
                     catch (e: CancellationException) { throw e }
                     catch (e: Exception) { message = "Não foi possível conferir. Tente novamente." }
                     finally { saving = false }

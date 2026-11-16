@@ -147,4 +147,45 @@ class ReconciliationTest {
         assertEquals(before, AgendaBalance.build(rows, emptyList(), emptyList(), today).todayCents)
         assertFalse(after.past.isEmpty())
     }
+
+    // ── campo do saldo: só dígitos, máscara por cima ────────────────────
+
+    @Test fun fieldKeepsOnlyDigitsAndShowsTheMask() {
+        assertEquals("123456", Reconciliation.digits("1.234,56"))
+        assertEquals("-500", Reconciliation.digits("-5,00"))
+        assertEquals("", Reconciliation.digits(""))
+        // Zero digitado é um saldo válido.
+        assertEquals("0", Reconciliation.digits("000"))
+        assertEquals("0,00", Reconciliation.display("0"))
+        assertEquals(0L, Reconciliation.parse("0"))
+        assertEquals("1.234,56", Reconciliation.display("123456"))
+        assertEquals(123_456L, Reconciliation.parse(Reconciliation.digits("1.234,56")))
+    }
+
+    // ── saldo por conta ─────────────────────────────────────────────────
+
+    @Test fun balanceIsSplitByAccountAndAddsUpToTheGeneralBalance() {
+        val salary = tx(1, LocalDate.of(2026, 11, 5), "Salário", 500_000, "Receita").copy(rendaPrincipal = true)
+        val market = tx(2, LocalDate.of(2026, 11, 8), "Mercado", 30_000).copy(contaOrigem = "Nubank")
+        val moved = tx(3, LocalDate.of(2026, 11, 9), "Transferência", 100_000, "Transferencia").copy(contaDestino = "Nubank")
+        val bill = com.finai.app.data.local.entity.ContaEntity(
+            id = 1, nome = "Internet", valorCentavos = 12_000, vencimento = LocalDate.of(2026, 11, 10).toEpochMillis(),
+            status = "pago", tipo = "a_pagar", recorrente = false, pagoEm = LocalDate.of(2026, 11, 10).toEpochMillis(),
+        )
+        val all = listOf(salary, market, moved)
+        val split = com.finai.app.domain.balance.AccountBalance.byAccount(listOf(bill), all, emptyList(), today, listOf("Nubank", "Itaú"))
+        // A conta paga não diz de onde saiu: fica na conta da renda principal.
+        assertEquals("Itaú", split.main)
+        assertEquals(500_000L - 100_000L - 12_000L, split.of("Itaú"))
+        assertEquals(100_000L - 30_000L, split.of("nubank"))
+        assertEquals(com.finai.app.domain.balance.AccountBalance.todayCents(listOf(bill), all, emptyList(), today), split.shares.sumOf { it.cents })
+    }
+
+    @Test fun adjustmentLandsOnTheChosenAccount() {
+        val salary = tx(1, LocalDate.of(2026, 11, 5), "Salário", 500_000, "Receita").copy(rendaPrincipal = true)
+        val fix = adjust(2, today, -5_000).copy(contaOrigem = "Nubank")
+        val split = com.finai.app.domain.balance.AccountBalance.byAccount(emptyList(), listOf(salary, fix), emptyList(), today, listOf("Itaú", "Nubank"))
+        assertEquals(500_000L, split.of("Itaú"))
+        assertEquals(-5_000L, split.of("Nubank"))
+    }
 }
