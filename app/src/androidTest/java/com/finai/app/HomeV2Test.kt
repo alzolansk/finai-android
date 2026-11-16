@@ -84,7 +84,7 @@ class HomeV2Test {
                 val margin by prefs.safetyMarginCents.collectAsState(30_000)
                 val scope = rememberCoroutineScope()
                 val p = plan(margin = margin)
-                FinaiTheme { FreeExplainedScreen(p.free, 348_000, margin, null, listOf("Nubank"), {}, { scope.launch { prefs.setSafetyMarginCents(it) } }, { _, cents -> bank = cents }, today) }
+                FinaiTheme { FreeExplainedScreen(p.free, 348_000, margin, null, listOf("Nubank"), {}, { scope.launch { prefs.setSafetyMarginCents(it) } }, { _, cents, _ -> bank = cents }, today) }
             }
             compose.onNodeWithText("Sem", useUnmergedTree = true).performScrollTo().performClick()
             compose.waitUntil(10_000) { runBlocking { prefs.safetyMarginCents.first() == 0L } }
@@ -100,7 +100,7 @@ class HomeV2Test {
         var confirmed: Long? = null
         val p = plan()
         compose.setContent { FinaiTheme {
-            FreeExplainedScreen(p.free, 348_000, 30_000, null, listOf("Nubank"), {}, {}, { _, cents -> confirmed = cents }, today)
+            FreeExplainedScreen(p.free, 348_000, 30_000, null, listOf("Nubank"), {}, {}, { _, cents, _ -> confirmed = cents }, today)
         } }
         compose.onNodeWithText("Saldo no banco agora").performScrollTo().performTextInput("0")
         compose.onNodeWithText("Conferir", useUnmergedTree = true).performScrollTo().performClick()

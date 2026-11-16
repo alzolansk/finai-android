@@ -17,6 +17,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.finai.app.data.capture.AppVisibility
 import com.finai.app.data.capture.CaptureLinks
@@ -34,9 +35,35 @@ class MainActivity : ComponentActivity() {
     private val requestNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    // ── bloqueio do app (Configurações → Privacidade) ──
+    private var locked by androidx.compose.runtime.mutableStateOf(false)
+    private var lockEnabled = false
+    private var prompting = false
+    private val confirmCredential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        prompting = false
+        if (result.resultCode == RESULT_OK) unlock()
+    }
+
+    private fun unlock() { unlocked = true; locked = false }
+
+    private fun promptUnlock() {
+        if (prompting || !locked) return
+        // Aparelho sem senha nem biometria: não há com o que bloquear.
+        if (!com.finai.app.ui.components.AppLock.deviceSecure(this)) { unlock(); return }
+        prompting = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            com.finai.app.ui.components.AppLock.prompt(this) { ok -> prompting = false; if (ok) unlock() }
+        } else {
+            val intent = com.finai.app.ui.components.AppLock.credentialIntent(this)
+            if (intent == null) { prompting = false; unlock() } else confirmCredential.launch(intent)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = FinaiPreferences(this)
+        lockEnabled = runCatching { runBlocking { prefs.appLock.first() } }.getOrDefault(false)
+        locked = lockEnabled && !unlocked
         // Lido antes do primeiro quadro (arquivo pequeno do DataStore): sem isso, quem escolheu
         // o tema escuro via um quadro claro piscar a cada abertura.
         val initialMode = runCatching { runBlocking { prefs.themeMode.first() } }.getOrDefault(ThemeMode.LIGHT)
@@ -49,8 +76,13 @@ class MainActivity : ComponentActivity() {
             val mode by prefs.themeMode.collectAsState(initial = initialMode)
             val dark = isDark(mode, systemDark = isSystemInDarkTheme())
             LaunchedEffect(dark) { applySystemBars(dark) }
+            // Ligar o bloqueio nas Configurações não tranca a sessão em que a pessoa já está.
+            LaunchedEffect(Unit) { prefs.appLock.collect { on -> if (on && !lockEnabled) unlocked = true; lockEnabled = on; if (!on) locked = false } }
             FinaiTheme(darkTheme = dark) {
-                FinaiApp()
+                androidx.compose.foundation.layout.Box {
+                    FinaiApp()
+                    if (locked) com.finai.app.ui.components.LockScreen(onUnlock = ::promptUnlock)
+                }
             }
         }
     }
@@ -64,11 +96,26 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppVisibility.onStart()
+        // Voltou depois de um tempo fora: pede de novo.
+        if (lockEnabled && unlocked && leftAt != 0L && android.os.SystemClock.elapsedRealtime() - leftAt > com.finai.app.ui.components.AppLock.GRACE_MS) {
+            unlocked = false
+            locked = true
+        }
+        if (locked) promptUnlock()
     }
 
     override fun onStop() {
         AppVisibility.onStop()
+        if (!isChangingConfigurations) leftAt = android.os.SystemClock.elapsedRealtime()
+        // Um lançamento feito agora aparece no widget sem esperar a atualização do sistema.
+        com.finai.app.data.widget.FreeWidget.refresh(this)
         super.onStop()
+    }
+
+    companion object {
+        /** Vale enquanto o processo vive: girar a tela não pede a biometria de novo; reabrir o app, sim. */
+        private var unlocked = false
+        private var leftAt = 0L
     }
 
     private fun handleSuggestionIntent(intent: Intent?) {

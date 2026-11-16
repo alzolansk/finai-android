@@ -47,6 +47,10 @@ class FinaiPreferences(private val context: Context) {
         val DAILY_REMINDER_HOUR = intPreferencesKey("daily_reminder_hour")
         val QUIET_DAYS = stringSetPreferencesKey("quiet_days")
         val REMIND_PURCHASE = stringPreferencesKey("remind_purchase")
+        val AUTO_BACKUP_FOLDER = stringPreferencesKey("auto_backup_folder")
+        val AUTO_BACKUP_LAST = stringPreferencesKey("auto_backup_last")
+        val AUTO_BACKUP_ERROR = stringPreferencesKey("auto_backup_error")
+        val APP_LOCK = booleanPreferencesKey("app_lock")
     }
 
     /**
@@ -165,6 +169,37 @@ class FinaiPreferences(private val context: Context) {
     /** "Rever tour guiado" e "Apagar todos os dados": as dicas voltam a aparecer em cada tela. */
     suspend fun resetTips() {
         context.dataStore.edit { it[Keys.TIPS_SEEN] = emptySet() }
+    }
+
+    /**
+     * Backup automático ([com.finai.app.data.backup.AutoBackup]): a pasta escolhida no seletor do
+     * sistema (URI da árvore), o dia do último backup que deu certo e o motivo da última falha.
+     * É configuração do aparelho: "Apagar todos os dados" não mexe e o backup não a leva.
+     */
+    val autoBackupFolder: Flow<String?> = context.dataStore.data.map { it[Keys.AUTO_BACKUP_FOLDER] }
+    val autoBackupLast: Flow<String?> = context.dataStore.data.map { it[Keys.AUTO_BACKUP_LAST] }
+    val autoBackupError: Flow<String?> = context.dataStore.data.map { it[Keys.AUTO_BACKUP_ERROR] }
+
+    suspend fun setAutoBackupFolder(uri: String?) {
+        context.dataStore.edit {
+            if (uri == null) it.remove(Keys.AUTO_BACKUP_FOLDER) else it[Keys.AUTO_BACKUP_FOLDER] = uri
+            it.remove(Keys.AUTO_BACKUP_ERROR)
+        }
+    }
+
+    /** Deu certo: grava o dia e limpa o erro. Falhou: grava o motivo e mantém o dia do último bom. */
+    suspend fun setAutoBackupResult(day: String?, error: String?) {
+        context.dataStore.edit {
+            if (day != null) it[Keys.AUTO_BACKUP_LAST] = day
+            if (error == null) it.remove(Keys.AUTO_BACKUP_ERROR) else it[Keys.AUTO_BACKUP_ERROR] = error
+        }
+    }
+
+    /** Pedir a biometria (ou a senha do aparelho) para abrir o app. Desligado por padrão. */
+    val appLock: Flow<Boolean> = context.dataStore.data.map { it[Keys.APP_LOCK] ?: false }
+
+    suspend fun setAppLock(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.APP_LOCK] = enabled }
     }
 
     /** Ausência da chave (instalação nova, ou depois de "Apagar todos os dados") conta como "não concluído". */

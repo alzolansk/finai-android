@@ -113,6 +113,19 @@
             android:name=".data.notifications.NotificationActionReceiver"
             android:exported="false" />
 
+        <!-- Widget "Livre até o salário": só o sistema (a tela inicial) fala com ele. -->
+        <receiver
+            android:name=".data.widget.FreeWidget"
+            android:label="@string/widget_free_label"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_free_info" />
+        </receiver>
+
         <service
             android:name=".data.capture.FinanceNotificationListener"
             android:label="@string/capture_listener_label"

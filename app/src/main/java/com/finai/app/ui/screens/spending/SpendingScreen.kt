@@ -70,6 +70,8 @@ fun SpendingScreen(
     onOpenEntry: (TransacaoEntity) -> Unit,
     onNewEntry: () -> Unit,
     today: LocalDate = LocalDate.now(),
+    /** A visão do ano em caixa (sobra de cada mês e o que mudou); nula = a tela não a mostra. */
+    yearOverview: ((Int) -> com.finai.app.domain.closing.YearOverview?)? = null,
 ) {
     val current = YearMonth.from(today)
     val periods = remember(current) {
@@ -129,6 +131,30 @@ fun SpendingScreen(
                             description = "Gasto por mês: " + analysis.trend.joinToString { (m, c) -> "${MONTH_ABBREV_PT[m.monthValue - 1]} ${formatBrl0(c / 100.0)}" },
                             modifier = Modifier.padding(top = 16.dp), height = 96.dp,
                         )
+                    }
+                }
+            }
+            val overview = if (period.month == null) yearOverview?.invoke(period.year)?.takeIf { !it.isEmpty } else null
+            if (overview != null) item("year-flow") {
+                V2Panel {
+                    Text("SOBRA MÊS A MÊS EM ${overview.year}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = FinaiColors.TextMuted)
+                    Text(overview.headline(), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = FinaiColors.TextPrimary, modifier = Modifier.padding(top = 10.dp).testTag("year-headline"))
+                    overview.extremes()?.let { Text(it, fontSize = 13.sp, color = FinaiColors.TextSecondary, modifier = Modifier.padding(top = 4.dp)) }
+                    V2BarChart(
+                        overview.months.map { m ->
+                            ChartColumn(MONTH_ABBREV_PT[m.month.monthValue - 1].lowercase(),
+                                listOf(m.leftCents to when { m.partial -> FinaiColors.TextDisabled; m.leftCents < 0 -> FinaiColors.Rose; else -> FinaiColors.Emerald }), highlighted = m.partial)
+                        },
+                        description = "Sobra de cada mês: " + overview.months.joinToString { m -> "${MONTH_ABBREV_PT[m.month.monthValue - 1]} ${formatBrl0(m.leftCents / 100.0)}" },
+                        modifier = Modifier.padding(top = 16.dp), height = 96.dp,
+                    )
+                    Text("Entradas menos contas, gastos, parcelas e o que foi guardado, como na Agenda de cada mês. O mês atual (em cinza) ainda vai mudar.",
+                        fontSize = 12.sp, color = FinaiColors.TextMuted, modifier = Modifier.padding(top = 8.dp))
+                    if (overview.trends.isNotEmpty()) {
+                        Text("O QUE MUDOU NO GASTO", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = FinaiColors.TextMuted, modifier = Modifier.padding(top = 16.dp))
+                        overview.trends.forEach { t ->
+                            Text(t.sentence(), fontSize = 13.5.sp, color = if (t.diffCents > 0) FinaiColors.AmberDark else FinaiColors.EmeraldDark, modifier = Modifier.padding(top = 6.dp))
+                        }
                     }
                 }
             }

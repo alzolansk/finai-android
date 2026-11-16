@@ -807,6 +807,8 @@ private fun PrivacyPage(
         )
     }
 
+    AppLockSection()
+
     GroupLabel("Backup")
     SettingsGroup {
         SettingsRow(
@@ -827,6 +829,7 @@ private fun PrivacyPage(
         null,
         "O arquivo exportado sai do controle do app: fica sem criptografia onde você salvar. Chaves de IA nunca vão nele.",
     )
+    AutoBackupSection()
     backupStatus?.let { msg ->
         Row(
             modifier = Modifier
@@ -1025,4 +1028,112 @@ fun rememberOnResume(read: () -> Boolean): Boolean {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     return value
+}
+
+/**
+ * Backup automático: escolher a pasta, ver quando foi o último e fazer um agora. Lê e grava as
+ * preferências direto (é configuração do aparelho, sem dado de tela para o ViewModel guardar).
+ */
+@Composable
+private fun AutoBackupSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { com.finai.app.data.prefs.FinaiPreferences(context.applicationContext) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val folder by prefs.autoBackupFolder.collectAsState(initial = null)
+    val last by prefs.autoBackupLast.collectAsState(initial = null)
+    val error by prefs.autoBackupError.collectAsState(initial = null)
+    var running by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) scope.launch {
+            // Sem a permissão persistente, a rotina diária perderia o acesso quando o app fechasse.
+            val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+            prefs.setAutoBackupFolder(uri.toString())
+            running = true
+            message = backupMessage(com.finai.app.data.backup.AutoBackup.run(context.applicationContext))
+            running = false
+        }
+    }
+    val lastLabel = last?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }?.let { "%02d/%02d".format(it.dayOfMonth, it.monthValue) }
+
+    GroupLabel("Backup automático")
+    SettingsGroup {
+        SettingsRow(
+            icon = Icons.Filled.Upload,
+            title = if (folder == null) "Escolher uma pasta" else "Trocar a pasta",
+            status = when {
+                folder == null -> StatusLine("Desligado. Escolha uma pasta e o app guarda uma cópia por dia", StatusTone.Neutral)
+                error != null -> StatusLine(error.orEmpty(), StatusTone.Warning)
+                lastLabel != null -> StatusLine("Ligado · último backup em $lastLabel", StatusTone.Ok)
+                else -> StatusLine("Ligado · o primeiro backup sai quando houver dados", StatusTone.Neutral)
+            },
+            onClick = { picker.launch(null) },
+        )
+        if (folder != null) {
+            RowDivider()
+            SettingsRow(
+                icon = Icons.Filled.Download,
+                title = if (running) "Fazendo backup…" else "Fazer backup agora",
+                status = StatusLine("Guarda os 7 dias mais recentes na pasta escolhida", StatusTone.Neutral),
+                onClick = {
+                    if (!running) scope.launch {
+                        running = true
+                        message = backupMessage(com.finai.app.data.backup.AutoBackup.run(context.applicationContext))
+                        running = false
+                    }
+                },
+            )
+            RowDivider()
+            SettingsRow(
+                icon = Icons.Filled.DeleteForever,
+                title = "Desligar o backup automático",
+                status = StatusLine("Os arquivos já salvos continuam na pasta", StatusTone.Neutral),
+                onClick = { scope.launch { prefs.setAutoBackupFolder(null); message = null } },
+            )
+        }
+    }
+    FootNote(
+        null,
+        message ?: "Uma cópia por dia, sem criptografia, na pasta que você escolher. Se a pasta sincroniza com a nuvem, a cópia vai junto.",
+    )
+}
+
+private fun backupMessage(outcome: com.finai.app.data.backup.AutoBackup.Outcome): String = when (outcome) {
+    is com.finai.app.data.backup.AutoBackup.Outcome.Saved -> "Backup salvo agora: ${outcome.summary}."
+    is com.finai.app.data.backup.AutoBackup.Outcome.Failed -> outcome.reason
+    com.finai.app.data.backup.AutoBackup.Outcome.Empty -> "Ainda não há dados para guardar. O backup sai quando houver."
+    com.finai.app.data.backup.AutoBackup.Outcome.NoFolder -> "Escolha uma pasta primeiro."
+}
+
+/** Liga e desliga o bloqueio do app. Sem senha no aparelho, explica por que não dá para ligar. */
+@Composable
+private fun AppLockSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { com.finai.app.data.prefs.FinaiPreferences(context.applicationContext) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val enabled by prefs.appLock.collectAsState(initial = false)
+    val secure = remember { AppLock.deviceSecure(context) }
+    GroupLabel("Bloqueio")
+    SettingsGroup {
+        SettingsRow(
+            icon = Icons.Filled.Lock,
+            title = if (enabled) "Desligar o bloqueio do app" else "Bloquear o app",
+            status = when {
+                enabled -> StatusLine("Ligado · pede a biometria ou a senha do aparelho ao abrir", StatusTone.Ok)
+                !secure -> StatusLine("Defina uma senha ou biometria no aparelho para poder ligar", StatusTone.Warning)
+                else -> StatusLine("Desligado · qualquer pessoa com o celular desbloqueado abre o app", StatusTone.Neutral)
+            },
+            onClick = {
+                if (enabled || secure) scope.launch {
+                    prefs.setAppLock(!enabled)
+                    // O widget esconde o valor enquanto o bloqueio está ligado.
+                    com.finai.app.data.widget.FreeWidget.refresh(context)
+                }
+            },
+        )
+    }
 }

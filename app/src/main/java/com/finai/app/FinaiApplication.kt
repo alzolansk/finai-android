@@ -19,5 +19,7 @@ class FinaiApplication : Application() {
         FinanceCheckWorker.schedule(this)
         // Lembrete do dia: mantém o agendamento que já existe; a hora muda em Configurações → Notificações.
         com.finai.app.data.work.DailyReminderWorker.schedule(this, 20)
+        // Backup automático: a rotina existe sempre; sem pasta escolhida, não faz nada.
+        com.finai.app.data.backup.AutoBackupWorker.schedule(this)
     }
 }

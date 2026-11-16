@@ -96,6 +96,7 @@ class FinanceCheckWorker(
             budgetProgress, insights, db.sugestaoLancamentoDao().observeAll().first(), today, pattern,
             AlertCalculator.alerts(contas, budgetProgress, subscriptionInsights, goalPlans, today, plan.shortfall), watches)
         inbox.synchronize(items, dismissed, today)
+        com.finai.app.data.widget.FreeWidget.refresh(context)
 
         // ── 3. Deduplicação — só o que ainda não foi notificado hoje ───────
         val visibleItems = com.finai.app.domain.inbox.InboxRules.visible(items, inbox.states.first(), today)

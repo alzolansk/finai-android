@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">FinAI</string>
     <string name="capture_listener_label">FinAI · lançamentos por notificações</string>
+    <string name="widget_free_description">Quanto está livre até a próxima renda, com atalho para lançar</string>
+    <string name="widget_free_label">FinAI · Livre</string>
 </resources>

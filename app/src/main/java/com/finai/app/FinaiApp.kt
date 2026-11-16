@@ -555,6 +555,11 @@ fun FinaiApp(
                             onSubscriptionAction = { sub -> financeViewModel.toggleAssinatura(sub.name, ativa = !sub.active) },
                             onOpenEntry = { t -> sheetTransaction = t },
                             onNewEntry = { showAddTransaction = true },
+                            yearOverview = { year ->
+                                runCatching {
+                                    com.finai.app.domain.closing.YearOverview.of(financeState.rawContas, financeState.rawTransacoes, financeState.rawDividas, year, java.time.LocalDate.now())
+                                }.getOrNull()
+                            },
                         )
                     }
                     composable(FinaiDestination.Import.route) {
