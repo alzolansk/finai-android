@@ -60,11 +60,14 @@ object MerchantClassifier {
             "cinema", "cinemark", "kinoplex", "uci ", "ingresso.com", "sympla", "eventim",
             "ticketmaster", "teatro", "show ", "festival", "steam", "playstation", "xbox",
             "nintendo", "epic games", "riot games", "blizzard", "livraria", "saraiva",
-            "amazon.com.br", "mercadolivre", "mercado livre", "shopee", "aliexpress", "shein",
-            "magazine luiza", "magalu", "americanas", "casas bahia", "renner", "c&a", "riachuelo",
-            "zara", "nike", "adidas", "centauro", "decathlon", "hotel", "airbnb", "booking",
-            "viagem", "bar ", "pub ", "balada", "boate",
+            "hotel", "airbnb", "booking", "viagem", "bar ", "pub ", "balada", "boate",
         ) to "Lazer",
+        // Lojas e marketplaces: a categoria "Compras" existe desde as categorias únicas da v2.
+        listOf(
+            "amazon.com.br", "mercadolivre", "mercado livre", "shopee", "aliexpress", "shein", "temu",
+            "magazine luiza", "magalu", "americanas", "casas bahia", "renner", "c&a", "cea pay", "riachuelo",
+            "zara", "nike", "adidas", "centauro", "decathlon", "netshoes", "kabum", "leroy merlin",
+        ) to "Compras",
         listOf(
             "aluguel", "condominio", "imobiliaria", "enel", "light ", "cemig", "copel", "cpfl",
             "equatorial", "energisa", "eletropaulo", "sabesp", "cedae", "copasa", "sanepar",

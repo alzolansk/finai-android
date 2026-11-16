@@ -25,6 +25,8 @@ import com.finai.app.domain.assistant.ActionStatus
 import com.finai.app.domain.assistant.AnswerKind
 import com.finai.app.domain.assistant.AnswerMetric
 import com.finai.app.domain.assistant.AnswerOption
+import com.finai.app.domain.assistant.AnswerSource
+import com.finai.app.domain.assistant.SourceRow
 import com.finai.app.domain.assistant.AssistantAnswer
 import com.finai.app.domain.assistant.AssistantSession
 import com.finai.app.domain.assistant.AssistantSnapshot
@@ -242,10 +244,23 @@ class AssistantActionExecutor(private val db: FinaiDatabase, private val reposit
 
 /** Resposta estruturada ↔ JSON de `mensagens_chat.estrutura`. Campo ausente = padrão, para ler versões antigas. */
 object AssistantAnswerCodec {
+    private fun encodeSource(s: AnswerSource): JSONObject = JSONObject().put("l", s.label).put("t", s.title).put("n", s.note).putOpt("d", s.agendaDate?.toString())
+        .put("r", JSONArray(s.rows.map { JSONObject().put("l", it.label).put("v", it.value).put("d", it.detail).put("t", it.tone.name) }))
+
+    private fun tone(text: String) = runCatching { Tone.valueOf(text) }.getOrDefault(Tone.Neutral)
+
+    private fun decodeSource(o: JSONObject): AnswerSource = AnswerSource(
+        label = o.optString("l"), title = o.optString("t"), note = o.optString("n"),
+        rows = o.optJSONArray("r")?.let { arr -> (0 until arr.length()).map { arr.getJSONObject(it) } }.orEmpty()
+            .map { SourceRow(it.optString("l"), it.optString("v"), it.optString("d"), tone(it.optString("t"))) },
+        agendaDate = o.optString("d").takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+    )
+
     fun encode(a: AssistantAnswer): String = JSONObject().apply {
         put("kind", a.kind.name); put("title", a.title); put("headline", a.headline); put("explanation", a.explanation)
-        put("metrics", JSONArray(a.metrics.map { JSONObject().put("l", it.label).put("v", it.value).put("t", it.tone.name) }))
-        put("evidence", JSONArray(a.evidence)); put("notes", JSONArray(a.notes))
+        put("metrics", JSONArray(a.metrics.map { m -> JSONObject().put("l", m.label).put("v", m.value).put("t", m.tone.name).putOpt("s", m.source?.let(::encodeSource)) }))
+        if (a.sources.isNotEmpty()) put("sources", JSONArray(a.sources.map(::encodeSource)))
+        put("evidence", JSONArray(a.evidence)); put("notes", JSONArray(a.notes)); put("details", JSONArray(a.details))
         put("options", JSONArray(a.options.map { JSONObject().put("l", it.label).put("s", it.send) }))
         a.action?.let { put("action", JSONObject().put("status", it.status.key).putOpt("id", it.actionId).put("undo", it.canUndo).putOpt("date", it.agendaDate?.toString())) }
     }.toString()
@@ -259,8 +274,9 @@ object AssistantAnswerCodec {
             AssistantAnswer(
                 kind = runCatching { AnswerKind.valueOf(o.optString("kind")) }.getOrDefault(AnswerKind.Query),
                 title = o.optString("title"), headline = o.optString("headline"), explanation = o.optString("explanation"),
-                metrics = objects("metrics").map { AnswerMetric(it.optString("l"), it.optString("v"), runCatching { Tone.valueOf(it.optString("t")) }.getOrDefault(Tone.Neutral)) },
-                evidence = strings("evidence"), notes = strings("notes"),
+                metrics = objects("metrics").map { AnswerMetric(it.optString("l"), it.optString("v"), tone(it.optString("t")), it.optJSONObject("s")?.let(::decodeSource)) },
+                sources = objects("sources").map(::decodeSource),
+                evidence = strings("evidence"), notes = strings("notes"), details = strings("details"),
                 options = objects("options").map { AnswerOption(it.optString("l"), it.optString("s").ifBlank { it.optString("l") }) },
                 action = o.optJSONObject("action")?.let { a ->
                     ActionInfo(ActionStatus.of(a.optString("status")) ?: ActionStatus.Failed, if (a.has("id")) a.getLong("id") else null, a.optBoolean("undo"),
@@ -284,12 +300,13 @@ class RoomSessionStore(private val db: FinaiDatabase) : SessionStore {
                     PendingAction(
                         request = ActionRequest(p.getString("name"), map(p.optJSONObject("args"))), kind = p.optString("kind", PendingAction.CONFIRM),
                         options = p.optJSONArray("options")?.let { arr -> (0 until arr.length()).map { arr.getJSONObject(it) }.map { PendingOption(it.optString("label"), map(it.optJSONObject("args"))) } }.orEmpty(),
-                        messageId = p.optLong("messageId"), snapshotId = p.optString("snapshotId"),
+                        messageId = p.optLong("messageId"), snapshotId = p.optString("snapshotId"), text = p.optString("text"),
                     )
                 },
                 focus = o.optJSONArray("focus")?.let { arr -> (0 until arr.length()).map { arr.getJSONObject(it) }.map { EntityRef(it.optString("type"), it.optLong("id"), it.optString("label")) } }.orEmpty(),
                 lastActionId = if (o.has("lastActionId")) o.getLong("lastActionId") else null,
                 lastScenario = o.optJSONObject("lastScenario")?.let { ToolCall(it.getString("name"), map(it.optJSONObject("args"))) },
+                lastQuery = o.optJSONObject("lastQuery")?.let { ToolCall(it.getString("name"), map(it.optJSONObject("args"))) },
             )
         }.getOrDefault(AssistantSession())
     }
@@ -299,11 +316,12 @@ class RoomSessionStore(private val db: FinaiDatabase) : SessionStore {
         session.pending?.let { p ->
             o.put("pending", JSONObject().put("name", p.request.name).put("args", JSONObject(p.request.args)).put("kind", p.kind)
                 .put("options", JSONArray(p.options.map { JSONObject().put("label", it.label).put("args", JSONObject(it.args)) }))
-                .put("messageId", p.messageId).put("snapshotId", p.snapshotId))
+                .put("messageId", p.messageId).put("snapshotId", p.snapshotId).put("text", p.text))
         }
         o.put("focus", JSONArray(session.focus.map { JSONObject().put("type", it.type).put("id", it.id).put("label", it.label) }))
         session.lastActionId?.let { o.put("lastActionId", it) }
         session.lastScenario?.let { o.put("lastScenario", JSONObject().put("name", it.name).put("args", JSONObject(it.args))) }
+        session.lastQuery?.let { o.put("lastQuery", JSONObject().put("name", it.name).put("args", JSONObject(it.args))) }
         db.sessaoAssistenteDao().upsert(SessaoAssistenteEntity(conversationId, o.toString(), System.currentTimeMillis()))
     }
 

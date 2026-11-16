@@ -7,6 +7,68 @@ que construir e em que ordem. Este arquivo é sobre *como* trabalhar no repo e
 
 ## Status atual
 
+**Check-up do assistente: parcelado, fontes e o que está cadastrado (15/11/2026, `main`, sem commit; não visto em
+aparelho).** Relato com prints: "gasto de 274 na shein, pago em 4 parcelas quinzenais" virou "Parcela de dívida" e a
+pergunta não aceitava "lance como gasto"; "faltariam R$ 61,83 em 14/12" não existia na Agenda (era a estimativa do dia a dia).
+- **Compra parcelada fora do cartão** (`domain/assistant/InstallmentEntries.kt`, ação `criar_parcelado`): intervalo dito
+  (quinzenal = 15 dias, semanal, "a cada N dias") ou forma fora do cartão (boleto, Pix, carnê) + nº de parcelas + valor →
+  um gasto por parcela ("Shein · parcela 1 de 4"), centavos que sobram nas primeiras. **Sempre mostra as datas e pede sim.**
+  "Em 3x" sem mais nada continua indo para o formulário (cartão). `pagar_parcela` não é mais disparado por "pago em N parcelas".
+- **Pendência:** `PendingAction.text` guarda a frase original; "lance como gasto" / "é uma compra nova" numa pergunta do
+  assistente refaz o lançamento a partir dela (`REDIRECT_TO_ENTRY` no orquestrador).
+- **Fontes** (`AnswerSource`/`SourceRow`, `AnswerMetric.source`, `AssistantAnswer.sources`; `AnswerSources.kt`): botão
+  "Agenda ›" / "Estimativa ›" / "Planos ›" ao lado do número; o toque abre uma janela (`SourceWindow`, `Dialog`) com os
+  registros e "Abrir a Agenda". **Regra:** número com a fonte "Agenda" é sempre o saldo da projeção sem estimativa (o
+  "fica" da Agenda); a estimativa do dia a dia aparece à parte, com a fonte dela. Codec grava as fontes (JSON, sem migração).
+- **Guardar numa data** (`SavingsAnswer`): duas contas lado a lado (Agenda × com estimativa). Quando só a estimativa
+  impede, diz quanto sobra pela Agenda para gastar e mostra o primeiro aperto (véspera da próxima renda, `firstSqueeze`),
+  não o fim da janela de 3 meses. Passou a ter até 4 números nesse caso (era "até 3").
+- **Correção de 16/11 (relato: "antes disso já falta dinheiro (R$ 74,54 em 14/12)" com a Agenda em R$ 659):** o
+  "antes disso já falta" olhava a projeção **com** estimativa. Agora só uma falta que está na Agenda bloqueia (e diz
+  "pela Agenda", com a fonte); aperto anterior que só existe na estimativa vira nota ("a Agenda mostra R$ X... estimativa")
+  e não zera a resposta, porque o que conta para guardar no dia é dali para frente. "Sem considerar os gastos do dia a
+  dia" / "só pela Agenda" (`agendaOnly`, arg `estimativa=nao`, também como emenda da última pergunta e botão
+  "E só pela Agenda?") refaz a conta só com o que está lançado.
+- **Consultas novas, sem IA** (`AssistantOverviews.kt`): `listar_dividas`, `listar_metas`, `listar_limites`, `listar_fixos`,
+  `faturas` (com os itens do cartão), `agenda_do_dia`, `proximas_entradas`; `saldo_previsto` ganhou regra local e fonte.
+- **Categoria:** lojas (Shein, Renner, Magalu, Mercado Livre, C&A...) saíam como "Lazer"; agora "Compras" (`MerchantClassifier`).
+  `QuickEntryParser` ignora "preciso/quero lançar/registrar" na descrição.
+- **Validação:** 677 testes JVM verdes (`AssistantCheckupTest`, 18 novos), `assemblePessoal` e `compileDebugAndroidTestKotlin`
+  verdes. **Não conferido:** aparelho/emulador (a janela da fonte nunca foi vista), modelo real.
+
+**Visual novo do chat (15/11/2026, `main`, sem commit; não visto em aparelho/emulador).** Só `ChatOverlay.kt` mudou
+(mesma API). Fundo neutro (`Background`, sem degradê verde); cabeçalho com histórico à esquerda, título + estado ao
+centro ("Analisando seus números" / "Respondendo"), nova conversa e fechar à direita; pergunta em balão cinza à
+direita; resposta do assistente **sem balão**, num bloco só (`AssistantAnswerBlock`: marca + "FinAI" + assunto, frase,
+porquê, números numa tabela, registros, explicação, "Ver a conta", botões). Campo de texto cresce até 5 linhas
+(Enter agora quebra linha; envia pelo botão). A resposta que chega com o chat aberto é "digitada" (`Reveal` +
+`revealUnits`, que têm de mudar juntos) com `HapticFeedbackConstants.CLOCK_TICK` a cada ~50 ms; sem permissão nova,
+segue o ajuste de vibração ao toque do sistema; com animações do sistema desligadas não digita nem vibra. Só a
+apresentação é gradual, o texto já está no Room. "Memória e acompanhamentos" saiu do topo da conversa: abre pela
+tela vazia e pela lista de conversas. 659 testes JVM e `assemblePessoal` verdes.
+
+**Assistente em linguagem simples (15/11/2026, `main`, sem commit; sem teste em aparelho).** Relato com prints: "quanto
+devo guardar dia 12?" respondia para hoje, "contas de 12" virava compra de R$ 12, e o cartão despejava método e ressalvas.
+- **Cartão:** `AssistantAnswer.details` ("a conta": método, hipóteses, limites) fica recolhido atrás de "Ver a conta ›" no
+  `ChatOverlay`. À vista ficam: uma frase que responde (`headline`), o porquê e o próximo passo (`notes`, no máx. 2, logo
+  abaixo da frase), até 3 números e os botões. `fullText()` (com a conta) é o que vai para a IA. Codec e sessão gravam os
+  campos novos (JSON, sem migração).
+- **Regra de escrita das respostas:** frase completa, sem "aporte", "tendência", "provisão", "menor saldo" (é "dia mais
+  apertado"), sempre "margem de segurança" (o nome das telas), plural certo (`Fmt.count`, nunca "conta(s)"). Toda consulta
+  de `AssistantTools`, `SavingsAnswer` e `PlanBuilder` foi reescrita assim.
+- **Entendimento (`IntentParser`):** `futureDate` ("dia 12" = próximo dia 12, "12 de dezembro", "amanhã", "fim do mês");
+  `asksSavings` ("vou poder reservar algo?", "dá pra guardar?", "vai sobrar depois das contas?"), com "consigo guardar 200?"
+  respondendo sim/não; compra só é simulada com valor de verdade na frase; `followUp` + `AssistantSession.lastQuery`
+  refazem a última consulta quando a pessoa manda só a data ("dia 12/12", "e dia 20?"); "folga", "quanto tenho", "quanto
+  posso gastar" caem em `situacao`. As sugestões do chat agora são todas respondidas sem IA (menos "Onde economizar?").
+- **Guardar numa data:** quando não dá, diz o dia que aperta e a primeira data com folga (`firstWithSlack`), com botão.
+- **IA:** a explicação é cortada em 2 frases (`AssistantOrchestrator.brief`), o prompt proíbe repetir o cartão e a IA pode
+  responder "OK" (nada a acrescentar, a explicação some).
+- **Validação:** 659 testes JVM verdes (9 novos em `AssistantRequestsRegressionTest`), `assemblePessoal` e
+  `compileDebugAndroidTestKotlin` verdes. **Não conferido:** aparelho/emulador, modelo real.
+- **Em aberto (decisão do usuário):** a simulação de compra não conta o gasto do dia a dia estimado e "quanto guardar"
+  conta, então as duas podem parecer se contradizer ("Cabe" × "não dá para guardar"). Igualar muda o veredito do "Posso comprar?".
+
 **Reestruturação do assistente (14/11/2026, branch `claude/intelligent-curie-erx3os`, compila e testa; sem teste em
 aparelho).** Plano: `docs/PLANO-ASSISTENTE-FINANCEIRO.md`; estado e limites: `handoff.md`. Cálculo local, IA só
 escolhe ferramenta e explica; nenhuma escrita sem pedido explícito ou sim a uma proposta concreta; alcance padrão = um

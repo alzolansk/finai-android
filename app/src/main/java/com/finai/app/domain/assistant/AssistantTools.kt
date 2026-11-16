@@ -69,7 +69,7 @@ object AssistantTools {
         {"consulta":"explicar_saldo"}
         {"consulta":"listar_compromissos","dias":"30"}
         {"consulta":"projetar_caixa","meses":"3"}
-        {"consulta":"capacidade_aporte","data":"2027-01-15"} (quanto pode guardar ou colocar na reserva nessa data, seguindo a tendência)
+        {"consulta":"capacidade_aporte","data":"2027-01-15"} (quanto pode guardar ou colocar na reserva nessa data; acrescente "estimativa":"nao" se o usuário pedir sem os gastos do dia a dia ou só pela Agenda)
         {"consulta":"buscar_receitas_previstas","texto":"décimo terceiro"} (busca receitas futuras em todos os meses, também contas a receber)
         {"consulta":"janela_pagamento","valor":"1500"}  ou  {"consulta":"janela_pagamento","divida":"nome"}
         {"consulta":"simular_cenario","tipo":"gasto","valor":"1200","parcelas":"3"}
@@ -81,6 +81,11 @@ object AssistantTools {
         {"consulta":"revisar_meta","meta":"nome"}
         {"consulta":"revisar_divida","divida":"nome"}
         {"consulta":"acompanhar_plano"}
+        {"consulta":"listar_dividas"}   {"consulta":"listar_metas"}   {"consulta":"listar_limites"}
+        {"consulta":"listar_fixos"} (gastos de todo mês, parcelas e renda fixa)
+        {"consulta":"faturas"}  ou  {"consulta":"faturas","cartao":"nubank"} (itens da fatura desse cartão)
+        {"consulta":"agenda_do_dia","data":"2026-11-30"} (o que entra e sai nesse dia e o saldo no fim dele)
+        {"consulta":"saldo_previsto","data":"2026-12-15"}   {"consulta":"proximas_entradas"}
         Períodos aceitos: mes_atual, mes_passado, ano, ultimos_30_dias ou um mês no formato 2026-10.
         Categorias: ${Categorias.all.joinToString(", ")}.
         Use consulta quando a pergunta pede um número, uma data ou uma comparação que você não recebeu. Nunca invente o resultado.
@@ -90,6 +95,7 @@ object AssistantTools {
         "situacao", "buscar_lancamentos", "analisar_gastos", "total_por_categoria", "comparar_periodos", "explicar_saldo",
         "listar_compromissos", "projetar_caixa", "capacidade_aporte", "buscar_receitas_previstas", "saldo_previsto", "livre_hoje", "janela_pagamento", "simular_cenario",
         "simular_compra", "montar_plano", "revisar_meta", "revisar_divida", "acompanhar_plano", "rascunho_lancamento",
+        "listar_dividas", "listar_metas", "listar_limites", "listar_fixos", "faturas", "agenda_do_dia", "proximas_entradas",
     )
 
     private val PAIR = Regex(""""([a-z_]+)"\s*:\s*(?:"([^"]*)"|(-?[\d.,]+))""")
@@ -167,21 +173,22 @@ object AssistantTools {
                 val found = entries(s, from, to, kind).filter { matches(it, q) && (cat == null || it.categoria == cat) }.sortedByDescending { it.data }
                 val page = (a["pagina"]?.toIntOrNull() ?: 1).coerceAtLeast(1)
                 val shown = found.drop((page - 1) * PAGE).take(PAGE)
-                val what = if (kind == "receita") "receita(s)" else if (kind == "todos") "lançamento(s)" else "gasto(s)"
+                val what = if (kind == "receita") "receitas" else if (kind == "todos") "lançamentos" else "gastos"
+                val counted = Fmt.count(found.size, what.dropLast(1), what)
                 val about = listOfNotNull(raw.takeIf { it.isNotBlank() }?.let { "\"$it\"" }, cat).joinToString(" · ").ifBlank { what }
                 val total = found.sumOf { it.valorCentavos }
                 val facts = if (found.isEmpty()) "Nenhum registro de $about em $label."
                 else buildString {
-                    appendLine("${found.size} $what com $about em $label, somando ${brl(total)}.")
+                    appendLine("$counted com $about em $label, somando ${brl(total)}.")
                     shown.forEach { appendLine("- ${line(it)}") }
                     val rest = found.size - (page - 1) * PAGE - shown.size
                     if (rest > 0) appendLine("(mais $rest não listados; peça a página ${page + 1})")
                 }
                 val answer = AssistantAnswer(
                     AnswerKind.Query, "$about em $label",
-                    headline = if (found.isEmpty()) "Nenhum registro em $label." else "${brl(total)} em ${found.size} $what",
+                    headline = if (found.isEmpty()) "Não achei nada em $label." else "${brl(total)} em $counted.",
                     evidence = shown.map(::line),
-                    notes = listOfNotNull("Período: ${dm(from)} a ${dm(to)}. Compra no cartão conta pela data da compra.".takeIf { found.isNotEmpty() }),
+                    details = listOfNotNull("Período: ${dm(from)} a ${dm(to)}. Compra no cartão conta pela data da compra.".takeIf { found.isNotEmpty() }),
                 )
                 ToolResult("$about em $label", facts, answer, shown.singleOrNull()?.let { listOf(EntityRef(EntityRef.ENTRY, it.id, it.descricao)) }.orEmpty())
             }
@@ -196,23 +203,32 @@ object AssistantTools {
                 val candidates = if (a["texto"].isNullOrBlank()) IncomeActions.planned(s) else IncomeActions.find(s, a["texto"].orEmpty())
                 val found = candidates.filter { on == null || it.date == on }
                 val answer = AssistantAnswer(AnswerKind.Query, "Receitas previstas",
-                    headline = if (found.isEmpty()) "Não encontrei receita avulsa futura com esse nome." else "Encontrei ${found.size} receita(s) prevista(s).",
+                    headline = if (found.isEmpty()) "Não encontrei receita avulsa futura com esse nome." else "Encontrei ${Fmt.count(found.size, "receita prevista", "receitas previstas")}.",
                     evidence = found.take(8).map { it.label(today) },
-                    notes = listOf("Busquei lançamentos de receita e contas a receber, inclusive nos meses seguintes."))
-                ToolResult("receitas previstas", answer.plainText(), answer, found.singleOrNull()?.let { listOf(it.ref()) }.orEmpty())
+                    details = listOf("Busquei lançamentos de receita e contas a receber, inclusive nos meses seguintes."))
+                ToolResult("receitas previstas", answer.fullText(), answer, found.singleOrNull()?.let { listOf(it.ref()) }.orEmpty())
             }
             "saldo_previsto" -> {
-                val date = runCatching { LocalDate.parse(a["data"].orEmpty()) }.getOrNull()?.takeIf { !it.isBefore(today) }
-                    ?.let { minOf(it, today.plusMonths(CashFlowProjection.MAX_MONTHS)) } ?: today
+                val date = (ActionPlanner.parseFutureDate(a["data"], today) ?: today).coerceIn(today, today.plusMonths(CashFlowProjection.MAX_MONTHS))
                 val p = CashFlowProjection.of(s.contas, s.transacoes, s.dividas, today, date)
-                ToolResult(
-                    "saldo previsto em ${dm(date)}",
-                    "Saldo em conta hoje: ${brl(p.accountCents)}. Saldo previsto no fim de ${dm(date)}, com o que já está lançado: ${brl(p.balanceOn(date))}.",
-                    AssistantAnswer(AnswerKind.Query, "Saldo previsto em ${dm(date)}", headline = brl(p.balanceOn(date)),
-                        metrics = listOf(AnswerMetric("Em conta hoje", brl(p.accountCents)), AnswerMetric("Menor saldo até lá", "${brl(p.lowest.cents)} em ${dm(p.lowest.date)}", tone(p.lowest.cents, s.marginCents))),
-                        notes = listOf("Conta só o que já está lançado; gasto do dia a dia ainda não lançado fica de fora.")),
-                )
+                val answer = AssistantAnswer(AnswerKind.Query, "Saldo em ${dm(date)}", headline = "Em ${Fmt.date(date, today)} você deve ter ${brl(p.balanceOn(date))} em conta.",
+                    metrics = listOf(
+                        AnswerMetric("Saldo em ${dm(date)}", brl(p.balanceOn(date)), tone(p.balanceOn(date), s.marginCents), AnswerSources.agenda(p, today, date, "De hoje até ${dm(date)}", mark = date)),
+                        AnswerMetric("Em conta hoje", brl(p.accountCents)),
+                        AnswerMetric("Dia mais apertado até lá", "${brl(p.lowest.cents)} em ${dm(p.lowest.date)}", tone(p.lowest.cents, s.marginCents)),
+                    ),
+                    notes = listOfNotNull("Antes disso falta dinheiro em ${dm(p.lowest.date)}: ${brl(-p.lowest.cents)}.".takeIf { p.lowest.cents < 0 }),
+                    options = listOf(AnswerOption("Posso guardar nesse dia?", "Quanto posso guardar dia ${Fmt.date(date, today)}?")),
+                    details = listOf("É o saldo da Agenda: conta só o que já está lançado. Gasto do dia a dia ainda não lançado fica de fora."))
+                ToolResult("saldo previsto em ${dm(date)}", answer.fullText(), answer)
             }
+            "listar_dividas" -> Overviews.debts(s)
+            "listar_metas" -> Overviews.goals(s)
+            "listar_limites" -> Overviews.budgets(s)
+            "listar_fixos" -> Overviews.fixed(s)
+            "faturas" -> Overviews.invoices(s, a["cartao"].orEmpty())
+            "agenda_do_dia" -> Overviews.day(s, a)
+            "proximas_entradas" -> Overviews.incomes(s, a)
             "livre_hoje" -> {
                 val free = FreeToSpend.of(s.contas, s.transacoes, s.dividas, today, s.marginCents)
                 ToolResult("livre de hoje", free?.aiBlock(6) ?: "Sem renda cadastrada: o app não calcula o livre até a próxima entrada.", status(s).answer)
@@ -252,29 +268,44 @@ object AssistantTools {
         if (free == null) {
             val account = AccountBalance.todayCents(s.contas, s.transacoes, s.dividas, s.today)
             val facts = "Em conta hoje: ${brl(account)}. Sem renda cadastrada: o app não sabe quando o dinheiro entra, então não calcula o livre até a próxima entrada."
-            return ToolResult("situação", facts, AssistantAnswer(AnswerKind.Query, "Sua situação hoje", headline = "Em conta hoje: ${brl(account)}",
-                notes = listOf("Falta cadastrar sua renda para eu calcular quanto está livre.") + quality, options = listOf(AnswerOption("Como cadastro minha renda?"))))
+            return ToolResult("situação", facts, AssistantAnswer(AnswerKind.Query, "Sua situação hoje", headline = "Você tem ${brl(account)} em conta hoje.",
+                notes = listOf("Para eu dizer quanto disso está livre, falta cadastrar sua renda."), details = quality, options = listOf(AnswerOption("Como cadastro minha renda?"))))
         }
         val short = free.shortfall
-        val headline = if (short != null) "Faltam ${brl(short.cents)} a partir de ${dm(short.date)}" else "Livre até ${dm(free.windowEnd)}: ${brl(free.freeCents)}"
+        val income = "${dm(free.nextIncome.date)}" + if (free.nextIncome.estimated) " (data estimada)" else ""
+        val bills = free.movements.count { it.cents < 0 }
+        val headline = when {
+            short != null -> "Vai faltar ${brl(short.cents)} a partir de ${dm(short.date)}."
+            free.freeCents == 0L -> "Não há dinheiro livre até a próxima entrada, em $income."
+            else -> "Você pode gastar ${brl(free.freeCents)} até a próxima entrada, em $income."
+        }
         val answer = AssistantAnswer(
             AnswerKind.Query, "Sua situação hoje", headline = headline,
             metrics = listOfNotNull(
+                AnswerMetric("Dá uns, por dia", brl(free.perDayCents), Tone.Good).takeIf { short == null && free.freeCents > 0 },
                 AnswerMetric("Em conta hoje", brl(free.accountCents)),
-                AnswerMetric("Por dia", brl(free.perDayCents)).takeIf { short == null },
-                AnswerMetric("Próxima renda", "${brl(free.nextIncome.cents)} em ${dm(free.nextIncome.date)}" + if (free.nextIncome.estimated) " (estimada)" else ""),
-                AnswerMetric("Menor saldo previsto", "${brl(free.lowest.cents)} em ${dm(free.lowest.date)}", tone(free.lowest.cents, s.marginCents)),
-                AnswerMetric("Margem de segurança", brl(free.marginCents)),
+                AnswerMetric("Ainda vai sair até lá", brl(free.outflowsCents)).takeIf { bills > 0 },
             ),
-            evidence = free.movements.take(5).map { "${dm(it.date)}: ${Fmt.clean(it.descricao)}, ${brl(it.cents)}" },
-            notes = listOfNotNull(short?.causa?.let { "A falta começa com \"${Fmt.clean(it)}\"." }, "O saldo desce para dentro da margem.".takeIf { free.insideMargin }) + quality,
+            notes = listOfNotNull(
+                short?.causa?.let { "O dinheiro acaba quando vence \"${Fmt.clean(it)}\"." },
+                "As contas até lá cabem, mas usando parte da sua margem de segurança de ${brl(free.marginCents)}.".takeIf { free.insideMargin },
+                "Já descontei ${Fmt.count(bills, "pagamento")} até lá e sua margem de segurança de ${brl(free.marginCents)}.".takeIf { short == null && !free.insideMargin && bills > 0 },
+            ),
+            options = listOfNotNull(AnswerOption("O que ainda vai sair?", "O que vence nos próximos dias?").takeIf { bills > 0 },
+                AnswerOption("Posso guardar algo?", "Quanto posso guardar hoje?").takeIf { short == null && free.freeCents > 0 }),
+            details = listOf("Dia mais apertado até lá: ${brl(free.lowest.cents)} em ${dm(free.lowest.date)}. Próxima entrada: ${brl(free.nextIncome.cents)}.") +
+                free.movements.take(5).map { "${dm(it.date)}: ${Fmt.clean(it.descricao)}, ${brl(it.cents)}" } + quality,
+            // O livre é o menor saldo da Agenda até a véspera da entrada, menos a margem: a fonte mostra esse trecho.
+            sources = listOf(AnswerSources.agenda(CashFlowProjection.of(s.contas, s.transacoes, s.dividas, s.today, free.windowEnd), s.today, free.windowEnd,
+                "De hoje até ${dm(free.windowEnd)}", mark = free.lowest.date)
+                .let { it.copy(note = "O livre é o menor saldo deste trecho (${brl(free.lowest.cents)} em ${dm(free.lowest.date)}) menos sua margem de segurança de ${brl(free.marginCents)}. " + it.note) }),
         )
         return ToolResult("situação de hoje", free.aiBlock(8) + if (quality.isEmpty()) "" else "\nQualidade dos dados: " + quality.joinToString(" "), answer)
     }
 
     /** O que o retrato não sabe: dito junto da resposta, nunca escondido. */
     internal fun dataQuality(s: AssistantSnapshot): List<String> = buildList {
-        add("O saldo é a soma do que foi lançado, não o saldo do banco.")
+        add("O saldo é a soma do que foi lançado no app, não o saldo do banco.")
         val legacy = s.contas.count { it.status == "pago" && it.pagoEm == null }
         if (legacy > 0) add("$legacy conta(s) paga(s) antes de o app guardar o dia do pagamento contam pelo vencimento.")
         if (VariableProvision.of(s.contas, s.transacoes, s.dividas, s.today) == null) add("Histórico curto: ainda não dá para estimar o gasto do dia a dia dos próximos meses.")
@@ -307,11 +338,12 @@ object AssistantTools {
         }.trim()
         val answer = AssistantAnswer(
             AnswerKind.Query, "$what em $label",
-            headline = if (list.isEmpty()) "Nenhum gasto nesse recorte." else "${brl(total)} em ${list.size} lançamento(s)",
+            headline = if (list.isEmpty()) "Não achei gastos em $label." else "Você gastou ${brl(total)} em $label" + (if (cat != null || q.isNotBlank()) " com ${what.replace("\"", "")}" else "") + ".",
             metrics = (if (cat == null) byCategory.take(5).map { AnswerMetric(it.first, brl(it.second)) } else emptyList()),
             evidence = (if (cat != null || q.isNotBlank()) byMerchant.take(5).map { "${Fmt.clean(it.first).replaceFirstChar { c -> c.uppercase() }}: ${brl(it.second)} (${it.third}×)" } else emptyList()) +
-                list.sortedByDescending { it.valorCentavos }.take(3).map { "Maior: ${line(it)}" },
-            notes = listOfNotNull(
+                list.sortedByDescending { it.valorCentavos }.take(if (cat != null || q.isNotBlank()) 0 else 3).map { "Maior: ${line(it)}" },
+            details = listOfNotNull(
+                Fmt.count(list.size, "lançamento").takeIf { list.isNotEmpty() },
                 "Período: ${dm(from)} a ${dm(to)}. Compra no cartão conta pela data da compra; o pagamento da fatura não soma de novo.".takeIf { list.isNotEmpty() },
                 "Inclui ${refunds.size} estorno(s).".takeIf { refunds.isNotEmpty() },
             ),
@@ -389,14 +421,13 @@ object AssistantTools {
             append("O app não guarda o livre de dias anteriores: a mudança é explicada pelo que entrou e saiu, não por uma foto de ontem.")
         }
         val answer = AssistantAnswer(
-            AnswerKind.Explanation, "De onde vem o seu saldo", headline = "Em conta hoje: ${brl(account)}",
+            AnswerKind.Explanation, "De onde vem o seu saldo", headline = "Você tem ${brl(account)} em conta. Nos últimos 30 dias entraram ${brl(inCents)} e saíram ${brl(outCents)}.",
             metrics = listOfNotNull(
-                AnswerMetric("Entrou em 30 dias", brl(inCents), Tone.Good), AnswerMetric("Saiu em 30 dias", brl(outCents)),
                 free?.let { AnswerMetric("Ainda vai sair até ${dm(it.windowEnd)}", brl(it.outflowsCents)) },
-                free?.let { AnswerMetric("Livre", brl(it.freeCents), tone(it.lowest.cents, s.marginCents)) },
+                free?.let { AnswerMetric("Livre para gastar", brl(it.freeCents), tone(it.lowest.cents, s.marginCents)) },
             ),
-            evidence = biggest.map { "${dm(it.date)}: ${Fmt.clean(it.descricao)}, ${brl(-it.cents)}" },
-            notes = listOf("O app não guarda o livre de dias anteriores; explico pelo que entrou e saiu.") + dataQuality(s).take(1),
+            evidence = biggest.take(3).map { "Saiu ${brl(-it.cents)} em ${dm(it.date)}: ${Fmt.clean(it.descricao)}" },
+            details = listOf("O app não guarda o livre de dias anteriores; explico pelo que entrou e saiu.") + dataQuality(s).take(1),
         )
         return ToolResult("composição do saldo", facts, answer)
     }
@@ -419,19 +450,23 @@ object AssistantTools {
         fun row(m: TimelineMovement) = "${dm(m.movedFrom ?: m.date)}: ${Fmt.clean(m.descricao)}, ${brl(-m.cents)} (${kindOf(m)}${if (m.movedFrom != null) ", atrasada" else ""})"
         val facts = if (out.isEmpty()) "Nada a pagar lançado até ${dm(end)}."
         else buildString {
-            appendLine("${out.size} compromisso(s) até ${dm(end)}, somando ${brl(total)}." + if (overdue.isNotEmpty()) " ${overdue.size} atrasado(s), somando ${brl(overdue.sumOf { -it.cents })}." else "")
+            appendLine("${Fmt.count(out.size, "pagamento")} até ${dm(end)}, somando ${brl(total)}." + if (overdue.isNotEmpty()) " Atrasados: ${overdue.size}, somando ${brl(overdue.sumOf { -it.cents })}." else "")
             out.take(12).forEach { appendLine("- ${row(it)}") }
             if (out.size > 12) appendLine("(mais ${out.size - 12} não listados)")
             append("Itens de fatura estão dentro da fatura (não somam duas vezes). Menor saldo no período: ${brl(p.lowest.cents)} em ${dm(p.lowest.date)}.")
         }
         val answer = AssistantAnswer(
-            AnswerKind.Query, "A pagar até ${dm(end)}", headline = if (out.isEmpty()) "Nada lançado até lá." else "${brl(total)} em ${out.size} compromisso(s)",
+            AnswerKind.Query, "A pagar até ${dm(end)}", headline = if (out.isEmpty()) "Nada a pagar até ${dm(end)}." else "Você tem ${brl(total)} a pagar até ${dm(end)}, em ${Fmt.count(out.size, "pagamento")}.",
             metrics = listOfNotNull(
-                AnswerMetric("Atrasados", brl(overdue.sumOf { -it.cents }), Tone.Bad).takeIf { overdue.isNotEmpty() },
-                AnswerMetric("Menor saldo no período", "${brl(p.lowest.cents)} em ${dm(p.lowest.date)}", tone(p.lowest.cents, s.marginCents)),
+                AnswerMetric("Já atrasado", brl(overdue.sumOf { -it.cents }), Tone.Bad).takeIf { overdue.isNotEmpty() },
             ),
-            evidence = out.take(8).map(::row) + listOfNotNull("mais ${out.size - 8} na Agenda".takeIf { out.size > 8 }),
-            notes = listOf("As compras do cartão estão dentro de cada fatura."),
+            evidence = out.take(6).map(::row) + listOfNotNull("e mais ${out.size - 6} na Agenda".takeIf { out.size > 6 }),
+            notes = listOfNotNull(
+                "Do jeito que está, vai faltar dinheiro em ${dm(p.lowest.date)} (${brl(p.lowest.cents)}).".takeIf { p.lowest.cents < 0 },
+                "Dá para pagar tudo: o dia mais apertado fica com ${brl(p.lowest.cents)} (${dm(p.lowest.date)}).".takeIf { p.lowest.cents >= 0 && out.isNotEmpty() },
+            ),
+            details = listOf("As compras do cartão estão dentro de cada fatura; não somam duas vezes."),
+            sources = listOfNotNull(AnswerSources.agenda(p, today, end, "De hoje até ${dm(end)}", mark = out.firstOrNull()?.date).takeIf { out.isNotEmpty() }),
         )
         return ToolResult("compromissos até ${dm(end)}", facts, answer)
     }
@@ -462,15 +497,24 @@ object AssistantTools {
         }
         val worst = estimated ?: base
         val answer = AssistantAnswer(
-            AnswerKind.Decision, "Seu caixa nos próximos $months mês(es)",
+            AnswerKind.Decision, if (months == 1L) "O próximo mês" else "Os próximos $months meses",
             headline = worst.firstNegative?.let { "${if (estimated != null) "Com o gasto do dia a dia estimado, falta dinheiro" else "Fica negativo"} a partir de ${Fmt.date(it.date, today)}" }
-                ?: "${if (estimated != null) "Menor saldo estimado" else "Menor saldo pelos lançamentos"}: ${brl(worst.lowest.cents)} em ${Fmt.date(worst.lowest.date, today)}",
-            metrics = rows.map { (m, low, _) -> AnswerMetric("Menor saldo em ${monthName(m, today)}", brl(lowsEst[m]?.cents ?: low.cents), tone(lowsEst[m]?.cents ?: low.cents, s.marginCents)) },
-            evidence = rows.map { (m, _, e) -> "${monthName(m, today).replaceFirstChar { it.uppercase() }} termina em ${brl(estimated?.balanceOn(minOf(m.atEndOfMonth(), end)) ?: e)}${if (estimated != null) " com o dia a dia estimado" else " pelos lançamentos"}" },
+                ?: "Você não fica no vermelho. O dia mais apertado é ${Fmt.date(worst.lowest.date, today)}, com ${brl(worst.lowest.cents)}.",
+            metrics = rows.map { (m, low, e) ->
+                AnswerMetric("${monthName(m, today).replaceFirstChar { it.uppercase() }} termina com", brl(estimated?.balanceOn(minOf(m.atEndOfMonth(), end)) ?: e), tone(lowsEst[m]?.cents ?: low.cents, s.marginCents))
+            },
             notes = listOfNotNull(
-                if (provision != null) "Os valores incluem ${brl(provision.monthlyAverageCents)}/mês de gasto do dia a dia estimado (média de ${provision.sampleMonths} meses)." else "Sem histórico para estimar o dia a dia: o saldo real tende a ser menor.",
-                "Com a estimativa, o menor saldo é ${brl(worst.lowest.cents)} em ${Fmt.date(worst.lowest.date, today)}.".takeIf { estimated != null },
-                "Aporte de meta só sai do caixa quando é registrado.",
+                if (provision != null) "Já conta uns ${brl(provision.monthlyAverageCents)} por mês de gastos do dia a dia, pela sua média."
+                else "Só conta o que já está lançado. Com os gastos do dia a dia, o saldo real tende a ser menor.",
+            ),
+            details = rows.map { (m, low, _) -> "Dia mais apertado de ${monthName(m, today)}: ${brl(lowsEst[m]?.cents ?: low.cents)} em ${dm((estimated?.monthLows()?.toMap()?.get(m) ?: low).date)}." } +
+                listOfNotNull(provision?.let { "A média do dia a dia vem de ${it.sampleMonths} meses e já desconta o que está lançado. É estimativa." },
+                    "Valor que você planeja guardar em metas só sai do saldo quando é registrado."),
+            // Os dois lados da conta: o que a Agenda mostra e o que a estimativa tira dela.
+            sources = listOfNotNull(
+                AnswerSources.agenda(base, today, minOf(end, today.plusDays(45)), "Agenda dos próximos dias", mark = base.lowest.date)
+                    .let { src -> if (estimated == null) src else src.copy(note = "Pela Agenda, ${monthName(rows.last().first, today)} termina com ${brl(rows.last().third)}; a resposta desconta também a estimativa do dia a dia. " + src.note) },
+                if (provision != null && estimated != null) AnswerSources.estimate(s, provision, today.plusDays(1), end, (base.balanceOn(end) - estimated.balanceOn(end)).coerceAtLeast(0)) else null,
             ),
         )
         return ToolResult("projeção de $months mês(es)", facts, answer)
@@ -527,20 +571,22 @@ object AssistantTools {
         val answer = AssistantAnswer(
             AnswerKind.Decision, "Quando dá para $what",
             headline = when {
-                w.firstWithMargin != null -> if (w.firstWithMargin == today) "Já cabe hoje, com a margem preservada" else "A partir de ${Fmt.date(w.firstWithMargin, today)}"
-                w.firstViable != null -> "A partir de ${Fmt.date(w.firstViable, today)}, usando a margem"
-                else -> "Não cabe até ${Fmt.date(p.end, today)}"
+                w.firstWithMargin != null -> if (w.firstWithMargin == today) "Já dá para $what hoje, sem apertar suas contas." else "Dá para $what a partir de ${Fmt.date(w.firstWithMargin, today)}."
+                w.firstViable != null -> "Dá para $what a partir de ${Fmt.date(w.firstViable, today)}, mas usando sua margem de segurança."
+                else -> "Ainda não dá para $what: não cabe em nenhum dia até ${Fmt.date(p.end, today)}."
             },
             metrics = listOfNotNull(
-                AnswerMetric("Valor", brl(amount)),
-                w.firstViable?.takeIf { it != w.firstWithMargin }?.let { AnswerMetric("Sem a margem", Fmt.date(it, today), Tone.Warn) },
-                w.lowestAfter?.let { AnswerMetric("Menor saldo depois", "${brl(it.cents)} em ${Fmt.date(it.date, today)}", tone(it.cents, s.marginCents)) },
+                AnswerMetric("Valor", brl(amount)).takeIf { debt != null },
+                w.lowestAfter?.let { AnswerMetric("Depois de pagar, o dia mais apertado", "${brl(it.cents)} em ${Fmt.date(it.date, today)}", tone(it.cents, s.marginCents)) },
             ),
             notes = listOfNotNull(
-                debt?.let { "Usei o saldo em aberto cadastrado. Se o credor der uma cotação de quitação, me diga o valor." },
-                if (provision != null) "Inclui ${brl(provision.monthlyAverageCents)}/mês de gasto do dia a dia estimado." else "Não inclui gasto do dia a dia ainda não lançado.",
-                "Reserva e valor guardado em metas não entram como caixa.",
-                "Verificado até ${Fmt.date(p.end, today)}." + if (p.truncated) " O que vem depois não foi conferido." else "",
+                debt?.let { "Usei o valor em aberto que está cadastrado. Se o credor der um valor menor para quitar, me diga." },
+            ),
+            details = listOfNotNull(
+                w.firstViable?.takeIf { it != w.firstWithMargin && w.firstWithMargin != null }?.let { "Usando a margem de segurança de ${brl(s.marginCents)}, já caberia em ${Fmt.date(it, today)}." },
+                if (provision != null) "Inclui cerca de ${brl(provision.monthlyAverageCents)} por mês de gastos do dia a dia (estimativa)." else "Não inclui gasto do dia a dia ainda não lançado.",
+                "Dinheiro guardado em metas ou reserva não entra na conta.",
+                "Conferi até ${Fmt.date(p.end, today)}." + if (p.truncated) " O que vem depois não foi conferido." else "",
             ),
             options = listOfNotNull(
                 debt?.takeIf { pick == null || pick != today }?.let { AnswerOption("Me avise quando couber", "Me avise quando eu puder quitar ${it.nome}") },
@@ -619,15 +665,21 @@ object AssistantTools {
             append("Só o que já está lançado entra na conta; gasto do dia a dia futuro não está incluído.")
         }
         val answer = AssistantAnswer(
-            AnswerKind.Decision, label.replaceFirstChar { it.uppercase() }, headline = verdict.label,
+            AnswerKind.Decision, label.replaceFirstChar { it.uppercase() },
+            headline = when (verdict) {
+                ScenarioVerdict.Fits -> "Cabe. Suas contas continuam cobertas."
+                ScenarioVerdict.Tight -> "Cabe, mas fica apertado: você usaria parte da sua margem de segurança."
+                ScenarioVerdict.DoesNotFit -> "Não cabe: faltaria dinheiro" + (r.after.firstNegative?.let { " a partir de ${Fmt.date(it.date, today)}." } ?: ".")
+                ScenarioVerdict.AlreadyShort -> "Já vai faltar dinheiro mesmo sem isso; assim a falta aumenta."
+            },
             metrics = listOf(
-                AnswerMetric("Menor saldo hoje", "${brl(r.lowestBefore.cents)} em ${Fmt.date(r.lowestBefore.date, today)}", tone(r.lowestBefore.cents, s.marginCents)),
-                AnswerMetric("Com o cenário", "${brl(r.lowestAfter.cents)} em ${Fmt.date(r.lowestAfter.date, today)}", tone(r.lowestAfter.cents, s.marginCents)),
-            ) + listOfNotNull(AnswerMetric("Metas pedem / cabe guardar", "${brl(asks)} / ${brl(fits)} por mês").takeIf { asks > 0 }),
-            evidence = changed.take(6).map { "${monthName(it.month, today).replaceFirstChar { c -> c.uppercase() }}: de ${brl(it.beforeCents)} para ${brl(it.afterCents)}" },
-            notes = listOfNotNull(
-                "O plano atual já ficava negativo antes desta decisão.".takeIf { verdict == ScenarioVerdict.AlreadyShort },
-                extraNote, "Nada foi lançado: é só uma simulação.", "Verificado até ${Fmt.date(end, today)}; gasto do dia a dia futuro não entra.",
+                AnswerMetric("Seu dia mais apertado hoje", "${brl(r.lowestBefore.cents)} em ${Fmt.date(r.lowestBefore.date, today)}", tone(r.lowestBefore.cents, s.marginCents)),
+                AnswerMetric("Ficaria assim", "${brl(r.lowestAfter.cents)} em ${Fmt.date(r.lowestAfter.date, today)}", tone(r.lowestAfter.cents, s.marginCents)),
+            ),
+            notes = listOfNotNull(extraNote, "É só uma simulação: nada foi lançado."),
+            details = changed.take(6).map { "Dia mais apertado de ${monthName(it.month, today)}: de ${brl(it.beforeCents)} para ${brl(it.afterCents)}." } + listOfNotNull(
+                "Suas metas pedem ${brl(asks)} por mês e cabe guardar ${brl(fits)} por mês.".takeIf { asks > 0 },
+                "Conferi até ${Fmt.date(end, today)}. Só entra o que já está lançado; gasto do dia a dia futuro não.",
             ),
         )
         return ToolResult("cenário: $label", facts, answer, focus)
@@ -660,13 +712,15 @@ object AssistantTools {
         val answer = AssistantAnswer(
             AnswerKind.Decision, g.nome, headline = if (g.isOpenReserve) "${brl(g.valorGuardadoCentavos)} guardados" else "${brl(g.valorGuardadoCentavos)} de ${brl(g.valorAlvoCentavos)}",
             metrics = listOfNotNull(
-                ask?.takeIf { !g.isOpenReserve }?.let { AnswerMetric("Precisa por mês", brl(it.monthlyCents)) },
+                ask?.takeIf { !g.isOpenReserve }?.let { AnswerMetric("Para chegar lá, por mês", brl(it.monthlyCents)) },
                 AnswerMetric("Prazo", monthName(deadline, today)).takeIf { !g.isOpenReserve },
                 AnswerMetric("Guardado neste mês", brl(contributed)),
-                AnswerMetric("Metas pedem / cabe", "${brl(total)} / ${brl(fits)} por mês", if (total > fits) Tone.Warn else Tone.Good),
             ),
-            notes = listOfNotNull(conflict?.takeIf { it.goalId == g.id }?.let { c -> c.newDeadline?.let { "Com prazo em ${monthName(it, today)}, o aporte cai para ${brl(c.newMonthlyCents)}/mês e todas as metas cabem." } },
-                "O valor guardado não conta como dinheiro livre."),
+            notes = listOfNotNull(
+                conflict?.takeIf { it.goalId == g.id }?.let { c -> c.newDeadline?.let { "Com prazo em ${monthName(it, today)}, bastam ${brl(c.newMonthlyCents)} por mês e todas as suas metas cabem." } },
+                "Juntas, suas metas pedem ${brl(total)} por mês e hoje cabe guardar ${brl(fits)}.".takeIf { total > fits },
+            ),
+            details = listOf("Juntas, as metas pedem ${brl(total)} por mês; cabe guardar ${brl(fits)} (média dos próximos 6 meses).", "O valor guardado não conta como dinheiro livre."),
             options = listOfNotNull(conflict?.takeIf { it.goalId == g.id }?.newDeadline?.let { AnswerOption("Mudar o prazo para ${monthName(it, today)}", "Mude o prazo da meta ${g.nome} para ${monthName(it, today)} de ${it.year}") }),
         )
         return ToolResult("meta ${Fmt.clean(g.nome)}", facts, answer, listOf(EntityRef(EntityRef.GOAL, g.id, g.nome)))
@@ -694,15 +748,14 @@ object AssistantTools {
             append("Não negociei nem consultei o credor: valores de acordo precisam vir dele.")
         }
         val answer = AssistantAnswer(
-            AnswerKind.Decision, d.nome, headline = "${brl(d.valorAbertoCentavos)} em aberto",
+            AnswerKind.Decision, d.nome, headline = "Faltam ${brl(d.valorAbertoCentavos)} para quitar" + (last?.let { "; no ritmo atual, termina em ${monthName(it, today)}." } ?: "."),
             metrics = listOfNotNull(
                 AnswerMetric("Parcelas", "${d.parcelasRestantes} de ${brl(d.valorParcelaCentavos)}").takeIf { d.parcelasRestantes > 0 },
                 next?.let { AnswerMetric("Próxima", Fmt.date(it, today), if (it.isBefore(today)) Tone.Bad else Tone.Neutral) },
-                last?.let { AnswerMetric("Termina em", monthName(it, today)) },
                 AnswerMetric("Ainda sai no total", brl(remainingFace)).takeIf { d.parcelasRestantes > 0 },
                 prepay?.let { AnswerMetric("Antecipando ${brl(it.amountCents)}", "evita ~${brl(it.savedCents)} de juros", Tone.Good) },
             ),
-            notes = listOfNotNull("O ganho de antecipar é estimativa pela taxa informada; a proposta real vem do credor.".takeIf { prepay != null }, "Sem a taxa de juros não estimo o ganho de antecipar.".takeIf { d.taxaJurosMensalBasisPoints == 0 }),
+            details = listOfNotNull("O ganho de antecipar é estimativa pela taxa informada; a proposta real vem do credor.".takeIf { prepay != null }, "Sem a taxa de juros não estimo o ganho de antecipar.".takeIf { d.taxaJurosMensalBasisPoints == 0 }),
             options = listOf(AnswerOption("Quando posso quitar?", "Quando posso quitar ${d.nome}?"), AnswerOption("Simular quitação", "E se eu quitar ${d.nome}?")),
         )
         return ToolResult("dívida ${Fmt.clean(d.nome)}", facts, answer, listOf(EntityRef(EntityRef.DEBT, d.id, d.nome)))

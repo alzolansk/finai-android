@@ -100,17 +100,14 @@ class AssistantOrchestrator(
         }
         val current = session.copy(pending = null)
 
-        // 2. Regras locais.
+        // 2. Regras locais. Antes de tudo, a emenda da última pergunta ("dia 12/12", "e dia 20?").
+        IntentParser.followUp(turn.text, s, current)?.let { call -> return answerLocally(turn, s, current, call) }
         if (kind != Authorization.Kind.Hypothetical) {
             IntentParser.action(turn.text, s, current)?.let { request ->
                 return act(turn, s, current, request, direct = true, messageId = turn.messageId)
             }
         }
-        IntentParser.query(turn.text, s, current)?.let { call ->
-            val result = AssistantTools.run(call, s)
-            sessions.save(turn.conversationId, current.withFocus(result.focus).copy(lastScenario = call.takeIf { it.name == "simular_cenario" } ?: current.lastScenario))
-            return AssistantReply(result.answer?.plainText() ?: result.facts, result.answer, listOf(result.label))
-        }
+        IntentParser.query(turn.text, s, current)?.let { call -> return answerLocally(turn, s, current, call) }
 
         // 3. A IA escolhe a ferramenta.
         val consulted = mutableListOf<ToolResult>()
@@ -138,7 +135,7 @@ class AssistantOrchestrator(
             if (consulted.size >= AssistantTools.MAX_CALLS) break
             val result = AssistantTools.run(call, s)
             consulted += result
-            focus = focus.withFocus(result.focus).copy(lastScenario = call.takeIf { it.name == "simular_cenario" } ?: focus.lastScenario)
+            focus = focus.withFocus(result.focus).after(call)
             text = ask(consulted.toList(), focus.focus) ?: break
         }
         sessions.save(turn.conversationId, focus)
@@ -153,7 +150,9 @@ class AssistantOrchestrator(
         // Com consulta: o cartão vem do app; a IA só entra como explicação, se não inventou número.
         val facts = consulted.joinToString("\n") { it.facts }
         val last = consulted.last()
-        val explained = text.trim().takeIf { AssistantTools.parseCall(it) == null && ActionPlanner.parseCall(it) == null && !deflectsToApp(it) && !claimsWrite(it) && FactGuard.accepts(it, facts) }
+        val explained = brief(text).takeIf {
+            // "OK" é a IA dizendo que o cartão já basta.
+            it.length > 12 && AssistantTools.parseCall(it) == null && ActionPlanner.parseCall(it) == null && !deflectsToApp(it) && !claimsWrite(it) && FactGuard.accepts(it, facts) }
         val answer = last.answer?.let { if (explained != null) it.copy(explanation = explained) else it }
         return AssistantReply(
             text = explained ?: answer?.plainText() ?: consulted.joinToString("\n") { it.facts.trim() },
@@ -162,15 +161,20 @@ class AssistantOrchestrator(
         )
     }
 
+    private suspend fun answerLocally(turn: Turn, s: AssistantSnapshot, session: AssistantSession, call: ToolCall): AssistantReply {
+        val result = AssistantTools.run(call, s)
+        sessions.save(turn.conversationId, session.withFocus(result.focus).after(call))
+        return AssistantReply(result.answer?.plainText() ?: result.facts, result.answer, listOf(result.label))
+    }
+
     private fun offline(): AssistantReply {
         val why = unavailable()?.let { " ($it)" }.orEmpty()
         return AssistantReply(
-            "Não consegui falar com a IA agora$why. Sem ela eu ainda respondo sozinho: sua situação, gastos por categoria ou lugar, contas a pagar, projeção dos próximos meses, " +
-                "quando cabe pagar algo e cenários (\"e se…\"). Também registro lançamentos, pagamentos, aportes e o salário recebido.",
-            AssistantAnswer(AnswerKind.Question, "IA indisponível", headline = "Posso responder sem ela:", options = listOf(
-                AnswerOption("Minha situação", "Qual é a minha situação hoje?"), AnswerOption("O que vence", "O que vence nos próximos dias?"),
-                AnswerOption("Gastos do mês", "Quanto gastei este mês?"), AnswerOption("Próximos meses", "Como fico nos próximos meses?"),
-            )),
+            "Não entendi essa pergunta, e a IA que me ajuda com frases diferentes está fora do ar agora$why. Tente uma destas:",
+            AssistantAnswer(AnswerKind.Question, "IA indisponível", headline = "Não entendi essa. Tente uma destas:", options = listOf(
+                AnswerOption("Quanto posso gastar?", "Quanto posso gastar hoje?"), AnswerOption("O que vence", "O que vence nos próximos dias?"),
+                AnswerOption("Quanto posso guardar?", "Quanto posso guardar este mês?"), AnswerOption("Gastos do mês", "Quanto gastei este mês?"),
+            ), details = listOfNotNull(unavailable())),
         )
     }
 
@@ -201,6 +205,16 @@ class AssistantOrchestrator(
             if (kind != Authorization.Kind.Affirm) return null
             return act(turn, s, session, pending.request, direct = true, messageId = pending.messageId, confirmed = true)
         }
+        // "Lance como gasto", "é uma compra nova": a pergunta partiu de uma leitura errada do pedido.
+        // O lançamento sai da frase original, que é a que tem o valor e o lugar.
+        if (REDIRECT_TO_ENTRY.containsMatchIn(f) && kind != Authorization.Kind.Hypothetical) {
+            val source = listOf(pending.text, turn.text).firstOrNull { QuickEntryParser.parse(it, s.today).cents != null }
+            val request = source?.let {
+                if (InstallmentEntries.looksLike(it)) ActionRequest(ActionPlanner.CREATE_INSTALLMENTS, mapOf("frase" to it))
+                else ActionRequest(ActionPlanner.CREATE_ENTRY, mapOf("frase" to it.replace(Regex("""(?i)\b(pag[oa]|paguei)\s+em\s+"""), "em ")))
+            }
+            if (request != null) return act(turn, s, session.copy(pending = null), request, direct = true, messageId = turn.messageId)
+        }
         // Escolha entre as opções: pelo número, pelo rótulo ou por uma palavra que só uma opção tem.
         val options = pending.options.filter { it.label != AWAITING }
         if (options.isNotEmpty()) {
@@ -228,7 +242,9 @@ class AssistantOrchestrator(
             return AssistantReply("Não consegui preparar essa alteração: ${it.message ?: "dado inesperado"}. Nada foi gravado.",
                 AssistantAnswer(AnswerKind.Action, "Não alterei nada", headline = it.message ?: "Dado inesperado.", action = ActionInfo(ActionStatus.Failed)))
         }
-        fun pendingOf(kind: String, options: List<PendingOption>) = PendingAction(plan.request, kind, options, messageId, s.id)
+        // A frase que originou o pedido acompanha a pendência, mesmo depois de respostas intermediárias.
+        val origin = session.pending?.text?.takeIf { it.isNotBlank() } ?: turn.text
+        fun pendingOf(kind: String, options: List<PendingOption>) = PendingAction(plan.request, kind, options, messageId, s.id, origin)
         return when (plan.state) {
             PlanState.Unsupported -> {
                 // Lançamento que precisa do formulário (cartão, categoria): o cartão "Lançamento pronto".
@@ -300,8 +316,17 @@ class AssistantOrchestrator(
     }
 
     companion object {
+        /** A explicação da IA cabe em duas frases: o cartão já tem os números. */
+        internal fun brief(text: String): String {
+            val clean = text.trim().lines().filter { it.isNotBlank() && !it.trim().startsWith("{{") }.joinToString(" ").trim()
+            return Regex("""(?<=[.!?])\s+(?=[A-ZÀ-Ú*])""").split(clean).take(2).joinToString(" ").trim()
+        }
+
         private fun deflectsToApp(text: String) = Regex("""\b(peca\s+(para\s+)?(o|ao)\s+app|solicite\s+ao\s+app|o\s+app\s+precisa\s+do\s+registro)\b""").containsMatchIn(Fmt.fold(text))
         private fun claimsWrite(text: String) = Regex("""\b(registrei|lancei|dividi|alterei|mudei|cadastrei|salvei|guardei|exclui|apaguei|atualizei|corrigi)\b""").containsMatchIn(Fmt.fold(text))
+        private val REDIRECT_TO_ENTRY = Regex(
+            """\b(lanc\w+|registr\w+|anot\w+|adicion\w+|e|eh|foi|era|como)\s+(como\s+)?(um\s+|uma\s+)?(gasto|despesa|compra)\b|^(gasto|despesa|compra)(\s+nov[oa])?$|\bnao\s+e\s+(uma\s+)?(divida|conta|parcela\s+de\s+divida)\b""",
+        )
         /** Marca, entre as opções pendentes, a chave do argumento que a próxima mensagem preenche. */
         const val AWAITING = "__awaiting"
     }

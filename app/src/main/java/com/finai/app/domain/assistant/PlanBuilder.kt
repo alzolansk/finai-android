@@ -147,8 +147,8 @@ object PlanBuilder {
             notes.forEach { appendLine(it) }
         }.trim()
         val answer = AssistantAnswer(
-            AnswerKind.Plan, title, headline = free?.let { if (it.shortfall != null) "Primeiro: resolver a falta de ${brl(it.shortfall.cents)}" else "Livre até ${Fmt.dm(it.windowEnd)}: ${brl(it.freeCents)}" } ?: "",
-            evidence = steps.mapIndexed { i, st -> "${i + 1}. $st" }, notes = notes,
+            AnswerKind.Plan, title, headline = free?.let { if (it.shortfall != null) "Primeiro: resolver a falta de ${brl(it.shortfall.cents)}." else "Você tem ${brl(it.freeCents)} livres até ${Fmt.dm(it.windowEnd)}. O que fazer, em ordem:" } ?: "",
+            evidence = steps.mapIndexed { i, st -> "${i + 1}. $st" }, details = notes,
             options = if (usingWindfall) emptyList() else listOf(AnswerOption("Aceitar este plano", "Aceito este plano, salve para acompanhar")),
         )
         return ToolResult(title.replaceFirstChar { it.lowercase() }, facts, answer)
@@ -187,7 +187,8 @@ object PlanBuilder {
                 AnswerMetric("Dia a dia", "${brl(variable)} de ${brl(plan.variableCents)}", if (variable > plan.variableCents) Tone.Bad else Tone.Good),
             ) + goalRows.map { (name, planned, done) -> AnswerMetric(Fmt.clean(name), "${brl(done)} de ${brl(planned)}", if (done >= planned) Tone.Good else Tone.Neutral) },
             evidence = over.map { (cat, limit) -> "$cat: ${brl(byCat[cat] ?: 0)} de ${brl(limit)}" },
-            notes = listOfNotNull("Plano salvo em ${Fmt.date(saved, today)}; o previsto é o daquele dia.", "O mês ainda não acabou.".takeIf { !closed }),
+            notes = listOfNotNull("O mês ainda não acabou.".takeIf { !closed }),
+            details = listOf("Plano salvo em ${Fmt.date(saved, today)}; o previsto é o daquele dia."),
         )
         return ToolResult("plano × realizado", facts, answer)
     }

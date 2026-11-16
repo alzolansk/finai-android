@@ -107,6 +107,7 @@ object ActionPlanner {
     const val PAY_INSTALLMENT = "pagar_parcela"
     const val CONTRIBUTE = "guardar_meta"
     const val CREATE_ENTRY = "criar_lancamento"
+    const val CREATE_INSTALLMENTS = "criar_parcelado"
     const val UPDATE_ENTRY = "atualizar_lancamento"
     const val UPDATE_SERIES = "atualizar_serie"
     const val DELETE_ENTRY = "excluir_lancamento"
@@ -120,7 +121,7 @@ object ActionPlanner {
     const val UNDO = "desfazer"
 
     val NAMES = setOf(
-        RECEIVE_INCOME, SPLIT_INCOME, MOVE_INCOME, PAY_BILL, REOPEN_BILL, PAY_INSTALLMENT, CONTRIBUTE, CREATE_ENTRY, UPDATE_ENTRY, UPDATE_SERIES, DELETE_ENTRY,
+        RECEIVE_INCOME, SPLIT_INCOME, MOVE_INCOME, PAY_BILL, REOPEN_BILL, PAY_INSTALLMENT, CONTRIBUTE, CREATE_ENTRY, CREATE_INSTALLMENTS, UPDATE_ENTRY, UPDATE_SERIES, DELETE_ENTRY,
         CREATE_GOAL, UPDATE_GOAL, SET_BUDGET, CREATE_WATCH, CANCEL_WATCH, REMEMBER, SAVE_PLAN, UNDO,
     )
 
@@ -136,9 +137,10 @@ object ActionPlanner {
         {"acao":"dividir_receita","texto":"décimo terceiro","primeira_data":"30/11","segunda_data":"20/12"} (opcional: "primeiro_valor"; busca a receita existente e preserva o total; pergunta o que faltar)
         {"acao":"alterar_receita_prevista","texto":"bônus","data":"20/12"}
         {"acao":"pagar_conta","nome":"fatura nubank","data":"hoje"}   {"acao":"reabrir_conta","nome":"internet"}
-        {"acao":"pagar_parcela","divida":"picpay"}
+        {"acao":"pagar_parcela","divida":"picpay"}  (só para parcela de uma dívida que JÁ está em Planos; compra nova parcelada é criar_parcelado ou criar_lancamento)
         {"acao":"guardar_meta","meta":"viagem","valor":"200"}
         {"acao":"criar_lancamento","frase":"gastei 45 no mercado hoje no débito"}
+        {"acao":"criar_parcelado","frase":"274 na shein em 4 parcelas quinzenais começando hoje"}  (compra parcelada FORA do cartão: boleto, Pix, carnê; cria um gasto por parcela na data de cada uma)
         {"acao":"atualizar_lancamento","texto":"internet","valor":"120"}  (só esta ocorrência; opcionais: "data","categoria","mes":"2026-11")
         {"acao":"atualizar_serie","texto":"internet","dia":"10"}  (esta e as próximas; só se o usuário disser "daqui para frente/todo mês")
         {"acao":"excluir_lancamento","texto":"uber","data":"ontem"}
@@ -217,6 +219,7 @@ object ActionPlanner {
             PAY_INSTALLMENT -> payInstallment(request, s)
             CONTRIBUTE -> contribute(request, s)
             CREATE_ENTRY -> createEntry(request, s)
+            CREATE_INSTALLMENTS -> InstallmentEntries.plan(request, s)
             UPDATE_ENTRY -> updateEntry(request, s)
             UPDATE_SERIES -> updateSeries(request, s)
             DELETE_ENTRY -> deleteEntry(request, s)
@@ -474,7 +477,10 @@ object ActionPlanner {
         val id = request.args["id"]?.toLongOrNull()
         val debts = s.openDebts.filter { it.parcelasRestantes > 0 }
         val found = if (id != null) debts.filter { it.id == id } else if (request.args["divida"].isNullOrBlank()) debts else NameMatch.find(request.args["divida"].orEmpty(), debts) { it.nome }
-        if (found.isEmpty()) return clarify(request, title, "Não encontrei dívida com parcela em aberto com esse nome. Qual é o nome dela em Planos?", awaiting = "divida")
+        if (found.isEmpty()) return clarify(request, title,
+            if (debts.isEmpty()) "Você não tem dívida com parcela em aberto em Planos. Se foi uma compra nova, diga \"lance como gasto\"."
+            else "Não encontrei dívida com esse nome em Planos. De qual destas foi a parcela? Se foi uma compra nova, diga \"lance como gasto\".",
+            debts.take(4).map { PendingOption("${Fmt.clean(it.nome)} · ${brl(it.valorParcelaCentavos)}", with(request, "id" to it.id.toString())) }, awaiting = "divida")
         val d = found.singleOrNull() ?: return clarify(request, title, "De qual dívida foi a parcela?",
             found.take(4).map { PendingOption("${Fmt.clean(it.nome)} · ${brl(it.valorParcelaCentavos)}", with(request, "id" to it.id.toString())) })
         cents(request.args["valor"], today)?.let { v ->

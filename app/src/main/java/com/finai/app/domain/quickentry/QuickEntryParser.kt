@@ -66,6 +66,9 @@ object QuickEntryParser {
         "no", "na", "nos", "nas", "em", "de", "do", "da", "dos", "das", "com", "pro", "pra", "para", "o", "a", "um", "uma",
         "reais", "real", "conto", "contos", "pila", "pilas", "r$", "rs", "por", "ao", "e", "meu", "minha", "foi", "la", "hoje",
         "ontem", "anteontem", "dia", "pix", "debito", "credito", "cartao", "vezes", "parcelas", "parcelado", "vista",
+        // Palavras do pedido, não do lançamento: "preciso lançar um gasto de 50 no mercado".
+        "preciso", "quero", "queria", "gostaria", "favor", "lancar", "lanca", "lance", "anotar", "anota", "anote", "registrar", "registra", "registre",
+        "adicionar", "adiciona", "adicione", "cadastrar", "cadastra", "cadastre", "despesa",
     )
     private val WEEKDAYS = mapOf(
         "domingo" to DayOfWeek.SUNDAY, "segunda" to DayOfWeek.MONDAY, "terca" to DayOfWeek.TUESDAY, "quarta" to DayOfWeek.WEDNESDAY,

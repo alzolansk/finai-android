@@ -111,7 +111,7 @@ class AssistantRequestsRegressionTest {
         assertEquals(Authorization.Kind.Hypothetical, Authorization.classify(text))
         val call = IntentParser.query(text, s, AssistantSession())!!
         assertEquals("capacidade_aporte", call.name)
-        assertEquals("15/01/2027", call.args["data"])
+        assertEquals("2027-01-15", call.args["data"])
         val executor = FakeExecutor()
         val chat = AssistantOrchestrator({ s }, executor, FakeSessions(), { _, _ -> error("Não precisa de IA") })
         val answer = chat.handle(Turn(1, 1, text)).answer!!
@@ -132,13 +132,13 @@ class AssistantRequestsRegressionTest {
         val expected = (p.lowestFrom(d(2027, 1, 15))!!.cents - s.marginCents).coerceAtLeast(0)
         assertEquals(Fmt.money(expected), r.answer!!.metrics.first().value)
         assertTrue(expected < p.balanceOn(d(2027, 1, 15)) - 600_000)
-        assertTrue(r.answer!!.headline.contains("poderia guardar"))
+        assertTrue(r.answer!!.headline.contains("Dá para guardar até"))
     }
 
     @Test fun unknownHistoryIsNotPresentedAsASafeRecommendation() {
         val r = SavingsAnswer.run(snap(listOf(tx(1, today.minusDays(1), 100_000, "Receita", "Receita", "Receita"))), mapOf("data" to "2027-01-15"))
-        assertTrue(r.answer!!.headline.contains("teto"))
-        assertTrue(r.answer!!.notes.any { it.contains("não é uma recomendação") })
+        assertTrue(r.answer!!.details.any { it.contains("não é uma recomendação") })
+        assertTrue(r.facts.contains("não é uma recomendação"))
     }
 
     @Test fun invalidAndOutOfRangeDatesDoNotSilentlyAnswerForToday() {
@@ -182,7 +182,7 @@ class AssistantRequestsRegressionTest {
     @Test fun priorShortfallBlocksAnUnconditionalSavingsRecommendation() {
         val s = savingsState().copy(contas = listOf(T.conta(1, "Conta antes do aporte", 2_000_000, d(2026, 12, 1))))
         val answer = SavingsAnswer.run(s, mapOf("data" to "2027-01-15")).answer!!
-        assertTrue(answer.headline.contains("preciso cobrir"))
+        assertTrue(answer.headline.contains("já falta dinheiro"))
         assertEquals(Fmt.money(0), answer.metrics.first().value)
     }
 
@@ -200,6 +200,90 @@ class AssistantRequestsRegressionTest {
         val answer = AssistantTools.run(ToolCall("projetar_caixa", mapOf("meses" to "3")), s).answer!!
         assertTrue(answer.headline.contains("falta dinheiro"))
         assertFalse(answer.plainText().contains("est."))
-        assertTrue(answer.evidence.all { it.contains("estimado") })
+        assertTrue(answer.notes.any { it.contains("dia a dia") })
+    }
+
+    // ── Conversa de 15/11: perguntas simples que o assistente respondia errado ──
+
+    @Test fun billsOfTheTwelfthAreADateNotAPurchaseOfTwelveReais() {
+        val text = "vou poder reservar algo esse mes? apos pagar as contas de 12/12\n\nanms contas de 12"
+        val call = IntentParser.query(text, snap(), AssistantSession())!!
+        assertEquals("capacidade_aporte", call.name)
+        assertEquals(ActionPlanner.parseFutureDate("12/12", today).toString(), call.args["data"])
+        assertNull(call.args["valor"])
+        // Sem valor de verdade na frase, "contas de 12" nunca vira compra simulada.
+        assertNotEquals("simular_cenario", IntentParser.query("consigo pagar as contas de 12?", snap(), AssistantSession())?.name)
+        assertEquals("simular_cenario", IntentParser.query("posso comprar um tenis de 300?", snap(), AssistantSession())!!.name)
+    }
+
+    @Test fun dayOfMonthMeansTheNextSuchDayNotToday() {
+        val expected = java.time.YearMonth.from(today).let { if (12 < today.dayOfMonth) it.plusMonths(1) else it }.atDay(12)
+        assertEquals(expected, IntentParser.futureDate("quanto devo guardar dia 12?", today))
+        val call = IntentParser.query("quanto devo guardar dia 12?", snap(), AssistantSession())!!
+        assertEquals("capacidade_aporte", call.name)
+        assertEquals(expected.toString(), call.args["data"])
+        assertEquals(today.plusDays(1), IntentParser.futureDate("e amanhã?", today))
+    }
+
+    @Test fun aBareDateRedoesTheLastQuestionWithoutTheModel() = runBlocking {
+        val sessions = FakeSessions()
+        val chat = AssistantOrchestrator({ savingsState() }, FakeExecutor(), sessions, { _, _ -> error("Não precisa de IA") })
+        chat.handle(Turn(1, 1, "quanto posso guardar hoje?"))
+        val again = chat.handle(Turn(1, 2, "dia 15/01")).answer!!
+        assertTrue(again.title, again.title.contains("15/01/2027"))
+        val third = chat.handle(Turn(1, 3, "e dia 20/01?")).answer!!
+        assertTrue(third.title, third.title.contains("20/01/2027"))
+    }
+
+    @Test fun savingsAnswerIsOneSentencePlusAtMostThreeNumbers() {
+        val a = SavingsAnswer.run(savingsState(), mapOf("data" to "2027-01-15")).answer!!
+        // Quanto guardar, o saldo do dia e, quando há estimativa, os dois lados dela (Agenda e dia a dia).
+        assertTrue(a.metrics.size <= 4)
+        assertTrue(a.notes.size <= 2)
+        assertTrue(a.details.isNotEmpty())
+        val shown = a.plainText()
+        listOf("aporte", "Aporte", "tendência", "provis").forEach { assertFalse(it, shown.contains(it)) }
+        // A conta fica recolhida, mas vai inteira para a IA.
+        assertFalse(shown.contains("estimativa"))
+    }
+
+    @Test fun askingToSaveAnAmountAnswersYesOrNo() {
+        val s = savingsState()
+        val call = IntentParser.query("consigo guardar 200 em 15/01?", s, AssistantSession())!!
+        assertEquals("capacidade_aporte", call.name)
+        assertEquals("200.00", call.args["valor"])
+        assertTrue(AssistantTools.run(call, s).answer!!.headline.startsWith("Sim, dá para guardar R$ 200"))
+        val tooMuch = SavingsAnswer.run(s, mapOf("data" to "2027-01-15", "valor" to "9000000.00")).answer!!
+        assertTrue(tooMuch.headline.startsWith("Não dá para guardar"))
+    }
+
+    @Test fun noSlackSaysWhyAndWhenThereWillBe() {
+        // Conta grande em dezembro, salário em janeiro: em 05/12 não dá, depois da renda dá.
+        val s = snap(listOf(
+            tx(1, d(2026, 11, 1), 300_000, "Saldo inicial", "Receita", "Receita"),
+            tx(2, d(2026, 10, 3), 31_000, "Mercado", "Alimentação"),
+            tx(3, d(2026, 9, 3), 31_000, "Mercado", "Alimentação"),
+            tx(4, d(2026, 12, 20), 900_000, "Bônus", "Receita", "Receita").copy(extra = true),
+        ), contas = listOf(T.conta(1, "Fatura", 290_000, d(2026, 12, 14))))
+        val a = SavingsAnswer.run(s, mapOf("data" to "2026-12-05")).answer!!
+        assertTrue(a.headline, a.headline.contains("não vai dar para guardar"))
+        assertTrue(a.notes.toString(), a.notes.any { it.contains("14/12") })
+        assertTrue(a.notes.toString(), a.notes.any { it.contains("primeira data com folga") })
+        assertTrue(a.options.any { it.send.startsWith("Quanto posso guardar dia") })
+    }
+
+    @Test fun everydayQuestionsAreAnsweredLocally() {
+        val s = snap()
+        mapOf(
+            "Como está minha folga este mês?" to "situacao", "Quanto posso gastar hoje?" to "situacao", "quanto eu tenho?" to "situacao",
+            "O que vence esta semana?" to "listar_compromissos", "Quanto posso guardar este mês?" to "capacidade_aporte",
+            "da pra guardar alguma coisa esse mes" to "capacidade_aporte", "vai sobrar algo depois de pagar as contas?" to "capacidade_aporte",
+        ).forEach { (text, tool) -> assertEquals(text, tool, IntentParser.query(text, s, AssistantSession())?.name) }
+        com.finai.app.data.fixtures.FinaiFixtures.chatSuggestions.dropLast(1).forEach { assertNotNull(it, IntentParser.query(it, s, AssistantSession())) }
+    }
+
+    @Test fun modelExplanationIsCutToTwoSentencesAndOkIsDropped() {
+        assertEquals("Uma. Duas.", AssistantOrchestrator.brief("Uma. Duas. Três. Quatro."))
+        assertEquals("OK", AssistantOrchestrator.brief("OK"))
     }
 }

@@ -71,7 +71,23 @@ data class EntityRef(val type: String, val id: Long, val label: String) {
 enum class AnswerKind { Query, Explanation, Decision, Plan, Action, Question, Education }
 enum class Tone { Neutral, Good, Warn, Bad }
 
-data class AnswerMetric(val label: String, val value: String, val tone: Tone = Tone.Neutral)
+/** Uma linha da fonte, como aparece na tela de origem: "30/11 · Internet", "-R$ 85", "fica R$ 3.529". */
+data class SourceRow(val label: String, val value: String = "", val detail: String = "", val tone: Tone = Tone.Neutral)
+
+/**
+ * De onde veio um número da resposta: a tela do app ([label]: "Agenda", "Planos"…) e os registros
+ * que somam nele. O chat mostra como um botão ao lado do número; o toque abre uma janela com
+ * [rows], para a pessoa conferir sem sair da conversa. [agendaDate] liga "Abrir a Agenda" nesse dia.
+ */
+data class AnswerSource(
+    val label: String,
+    val title: String,
+    val rows: List<SourceRow> = emptyList(),
+    val note: String = "",
+    val agendaDate: LocalDate? = null,
+)
+
+data class AnswerMetric(val label: String, val value: String, val tone: Tone = Tone.Neutral, val source: AnswerSource? = null)
 
 /** Botão de resposta: [send] é a mensagem que o toque envia (o mesmo caminho de digitar). */
 data class AnswerOption(val label: String, val send: String = label)
@@ -104,7 +120,17 @@ data class AssistantAnswer(
     val action: ActionInfo? = null,
     /** Texto da IA que explica o cartão; só entra depois de passar pelo [FactGuard]. */
     val explanation: String = "",
+    /**
+     * "A conta": método, hipóteses e limites do que foi verificado. Fica recolhido no cartão
+     * ("Ver a conta"); a resposta tem de se sustentar sem isto.
+     */
+    val details: List<String> = emptyList(),
+    /** Fontes da resposta inteira (as de um número só ficam em [AnswerMetric.source]). */
+    val sources: List<AnswerSource> = emptyList(),
 ) {
+    /** Tudo, inclusive a conta recolhida: é o que a IA recebe como fatos. */
+    fun fullText(): String = (listOf(plainText()) + details).joinToString("\n").trim()
+
     /** A mesma resposta em texto: histórico da conversa, modo sem cartão e fatos para a IA. */
     fun plainText(): String = buildString {
         if (headline.isNotBlank()) appendLine(headline)
@@ -124,6 +150,8 @@ data class PendingAction(
     /** Mensagem do usuário que pediu a ação (a autorização é dela). */
     val messageId: Long = 0,
     val snapshotId: String = "",
+    /** A frase original do pedido: se a pessoa disser "lance como gasto", é ela que vira o lançamento. */
+    val text: String = "",
 ) {
     companion object { const val CONFIRM = "confirm"; const val CLARIFY = "clarify" }
 }
@@ -140,7 +168,12 @@ data class AssistantSession(
     val lastActionId: Long? = null,
     /** Último cenário simulado, para "e se for em 6x?" e "e se eu esperar?". */
     val lastScenario: ToolCall? = null,
+    /** Última consulta respondida, para a pessoa emendar só "e dia 20?" ou "dia 12/12". */
+    val lastQuery: ToolCall? = null,
 ) {
+    /** Guarda a consulta que acabou de ser respondida. */
+    fun after(call: ToolCall): AssistantSession = copy(lastQuery = call, lastScenario = call.takeIf { it.name == "simular_cenario" } ?: lastScenario)
+
     fun focusOf(type: String): EntityRef? = focus.firstOrNull { it.type == type }
 
     fun withFocus(refs: List<EntityRef>): AssistantSession =
@@ -157,6 +190,9 @@ internal object Fmt {
 
     /** Centavos como argumento de ferramenta ("45.00"), o formato que [QuickEntryParser] relê sem ambiguidade. */
     fun arg(cents: Long): String = "${cents / 100}.${"%02d".format(cents % 100)}"
+
+    /** "1 conta", "3 contas": nunca "conta(s)". */
+    fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
 
     fun dm(d: LocalDate) = "%02d/%02d".format(d.dayOfMonth, d.monthValue)
 

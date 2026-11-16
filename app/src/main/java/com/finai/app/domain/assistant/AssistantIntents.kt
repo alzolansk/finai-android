@@ -26,7 +26,7 @@ object Authorization {
     }
 
     private val HYPOTHETICAL_START = Regex(
-        """^(e\s+)?(se\s|caso\s|talvez|sera\s+que|acho\s+que|posso\s|devo\s|deveria|da\s+(pra|para)\s|consigo\s|vale\s+a\s+pena|como\s+fic|quanto\s|quantos\s|quando\s|qual\s|quais\s|o\s+que\s|por\s*que|porque\s|simul|quero\s+saber|queria\s+saber|me\s+explic|explique|explica|compar|mostr|list|sera\s|e\s+se\s|imagina|suponha|estou\s+pensando|to\s+pensando|pensando\s+em)""",
+        """^(e\s+)?(se\s|caso\s|talvez|sera\s+que|acho\s+que|posso\s|devo\s|deveria|da\s+(pra|para)\s|consigo\s|vale\s+a\s+pena|como\s+fic|quanto\s|quantos\s|quando\s|qual\s|quais\s|o\s+que\s|por\s*que|porque\s|simul|quero\s+saber|queria\s+saber|me\s+explic|explique|explica|compar|mostr|list|sera\s|e\s+se\s|imagina|suponha|estou\s+pensando|to\s+pensando|pensando\s+em|vou\s+(poder|conseguir)|vai\s+(dar|sobrar|caber)|sobra\s|tem\s+como)""",
     )
     private val HYPOTHETICAL_ANYWHERE = Regex("""\b(talvez|se\s+eu|o\s+que\s+(voce|vc)\s+acha|(faca|faz)\s+o\s+que\s+(voce\s+)?achar\s+melhor|o\s+que\s+for\s+melhor|como\s+(voce|vc)\s+preferir|nao\s+sei\s+se)\b""")
     private val AFFIRM = Regex("""^(sim|isso|isso\s+mesmo|confirmo|confirma|confirmar|confirmado|pode|pode\s+sim|pode\s+fazer|pode\s+aplicar|pode\s+lancar|ok|okay|claro|aplique|aplica|aplicar|faca|faz|manda|manda\s+ver|exato|com\s+certeza|quero|quero\s+sim|salva|salvar|salve|fechado|beleza|certo|s)\b[\s\p{Punct}]*""")
@@ -76,6 +76,73 @@ object IntentParser {
         else -> Regex("""\b\d{1,2}/\d{1,2}(/\d{2,4})?\b""").find(f)?.value
     }
 
+    /**
+     * Data de planejamento dita do jeito que as pessoas falam: "dia 12" é o próximo dia 12 (este
+     * mês se ainda não passou, senão o mês que vem), "12/12", "12 de dezembro", "amanhã", "fim do mês".
+     */
+    fun futureDate(text: String, today: LocalDate): LocalDate? {
+        val f = Fmt.fold(text)
+        Regex("""\b\d{4}-\d{2}-\d{2}\b""").find(f)?.let { m -> runCatching { LocalDate.parse(m.value) }.getOrNull()?.let { return it } }
+        Regex("""\b\d{1,2}/\d{1,2}(/\d{2,4})?\b""").find(f)?.let { return ActionPlanner.parseFutureDate(it.value, today) }
+        Regex("""\b(\d{1,2})\s+de\s+([a-z]+)\b""").find(f)?.let { m ->
+            val month = MONTH_NAMES_PT.indexOfFirst { Fmt.fold(it) == m.groupValues[2] }
+            if (month >= 0) return runCatching { LocalDate.of(today.year, month + 1, m.groupValues[1].toInt()) }.getOrNull()?.let { if (it < today) it.plusYears(1) else it }
+        }
+        Regex("""\bdia\s+(\d{1,2})\b""").find(f)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..31 }?.let { day ->
+            val month = java.time.YearMonth.from(today).let { if (day < today.dayOfMonth) it.plusMonths(1) else it }
+            return month.atDay(day.coerceAtMost(month.lengthOfMonth()))
+        }
+        return when {
+            has(f, """\bdepois\s+de\s+amanha\b""") -> today.plusDays(2)
+            has(f, """\bamanha\b""") -> today.plusDays(1)
+            has(f, """\b(fim|final)\s+d[eo]\s+mes\b""") -> java.time.YearMonth.from(today).atEndOfMonth()
+            has(f, """\bhoje\b""") -> today
+            else -> null
+        }
+    }
+
+    private const val SAVE = """(guardar|guardo|poupar|aportar|reservar|separar|investir|juntar|economizar)"""
+
+    /** "Quanto guardar", "vou poder reservar algo?", "sobra algo depois das contas de 12/12?". */
+    private fun asksSavings(f: String): Boolean =
+        has(f, """\bquanto\b.*\b$SAVE\b""") ||
+            has(f, """\bquanto\b.*\b(colocar|por|destinar)\b.*\b(reserva|meta|objetivo|poupanca|investimento)\b""") ||
+            has(f, """\b(posso|consigo|vou\s+poder|vou\s+conseguir|poderei|da\s+(pra|para)|dara|sera\s+que|devo|tem\s+como)\b.*\b$SAVE\b""") ||
+            (has(f, """\b(vai\s+sobrar|sobra|sobrara|sobraria)\b""") && has(f, """\b(depois|apos|pagar|pagando)\b.*\b(contas?|faturas?|boletos?)\b|\bdia\s+\d|\d/\d"""))
+
+    /** A pessoa quer a conta só com o que está lançado, sem a estimativa dos gastos do dia a dia. */
+    private fun agendaOnly(f: String): Boolean =
+        has(f, """\b(sem|nao|tirando|fora|desconsider\w+|ignor\w+)\b.{0,30}\b(dia\s+a\s+dia|estimativ\w+|gastos?\s+variave\w+|gastos?\s+nao\s+lancad\w+)""") ||
+            has(f, """\b(so|somente|apenas)\s+(pela|a|com\s+a|na|da|olhando\s+a)\s+agenda\b|\b(so|somente|apenas)\s+(com\s+)?(o\s+que\s+(esta|ta|foi)\s+)?lancad\w+""")
+
+    /** Valor que a pessoa quer guardar, só quando é claramente dinheiro (e não o dia das contas). */
+    private fun savingsAmount(text: String, today: LocalDate): Long? {
+        val f = Fmt.fold(text)
+        val said = Regex("""\b$SAVE\s+(?:mais\s+|uns\s+)?((?:r\$\s*)?\d[\d.,]*\s*(?:mil|k)?)(?![\d/])""").find(f)?.groupValues?.get(2)
+            ?: Regex("""r\$\s*\d[\d.,]*\s*(mil|k)?|\d[\d.,]*\s*(mil\s+)?(reais|conto)""").find(f)?.value
+        return said?.let { QuickEntryParser.parse("x $it", today).cents }
+    }
+
+    /**
+     * Emenda da pergunta anterior: só uma data ("dia 12/12", "e dia 20?", "e amanhã?") refaz a
+     * última consulta nessa data, sem a pessoa repetir a pergunta inteira.
+     */
+    fun followUp(text: String, s: AssistantSnapshot, session: AssistantSession): ToolCall? {
+        val last = session.lastQuery ?: return null
+        val f = Fmt.fold(text)
+        // "E sem considerar os gastos do dia a dia?": a mesma pergunta, só com o que está na Agenda.
+        if (last.name == "capacidade_aporte" && f.length <= 90 && agendaOnly(f) && !has(f, """\b(gastei|lanc\w+|registr\w+)\b""")) {
+            val date = futureDate(f, s.today)?.toString()
+            return ToolCall(last.name, last.args + ("estimativa" to "nao") + listOfNotNull(date?.let { "data" to it }))
+        }
+        if (f.length > 40 || last.name !in setOf("capacidade_aporte", "saldo_previsto", "simular_cenario", "agenda_do_dia")) return null
+        val onlyDate = has(f, """^(e\s+)?(se\s+for\s+)?(no\s+|em\s+|para\s+|pra\s+|ate\s+)?(o\s+)?(dia\s+)?\d{1,2}(/\d{1,2}(/\d{2,4})?|\s+de\s+[a-z]+)?\s*\??$""") ||
+            has(f, """^(e\s+)?(depois\s+de\s+amanha|amanha|hoje|no\s+(fim|final)\s+do\s+mes)\s*\??$""")
+        if (!onlyDate) return null
+        val date = futureDate(if (has(f, """\bdia\b|/|\sde\s|amanha|hoje|mes""")) f else "dia " + f.filter { it.isDigit() }, s.today) ?: return null
+        return ToolCall(last.name, last.args + ("data" to date.toString()))
+    }
+
     private fun category(f: String): String? = Categorias.all.firstOrNull { has(f, """\b${Regex.escape(Fmt.fold(it))}\b""") }
 
     private fun incomeName(f: String): String? {
@@ -106,6 +173,9 @@ object IntentParser {
             return ActionRequest(ActionPlanner.MOVE_INCOME, args("texto" to income, "data" to date,
                 "id" to incomeFocus?.id?.toString().takeIf { income == null }, "registro" to incomeFocus?.type.takeIf { income == null }))
         }
+
+        // Compra parcelada fora do cartão ("em 4 parcelas quinzenais", "em 3x no boleto"): um gasto por parcela.
+        if (InstallmentEntries.looksLike(text)) return ActionRequest(ActionPlanner.CREATE_INSTALLMENTS, mapOf("frase" to text))
 
         // Desfazer a última coisa que o assistente gravou.
         if (has(f, """^(desfaz|desfaca|desfazer|desfaca\s+isso|volta\s+atras|reverte|reverta)\b""")) return ActionRequest(ActionPlanner.UNDO)
@@ -161,8 +231,9 @@ object IntentParser {
         }
 
         val paid = has(f, """\b(paguei|pago|quitei|acabei\s+de\s+pagar|foi\s+pag[ao])\b""")
-        // Parcela de dívida.
-        if (paid && has(f, """\bparcelas?\b""")) {
+        // Parcela de dívida. "Pago em 4 parcelas" ou "lançar ... em 3x" descreve uma compra, não um pagamento.
+        val describesPurchase = has(f, """\b(pag[oa]s?|paguei|parcelad[oa]s?|dividid[oa]s?)\s+em\s+\d|\bem\s+\d{1,2}\s*(x|vezes|parcelas)\b|\b(lanc\w+|registr\w+|anot\w+|comprei|gastei)\b""")
+        if (paid && has(f, """\bparcelas?\b""") && !describesPurchase) {
             val target = name(f.substringAfter("parcela").replace(Regex("""\b(paguei|pago|quitei)\b|\d[\d.,]*|r\$"""), " "))
             return ActionRequest(ActionPlanner.PAY_INSTALLMENT, args("divida" to target, "data" to date, "valor" to amount(text, today)?.let { Fmt.arg(it) },
                 "id" to session.focusOf(EntityRef.DEBT)?.id?.toString().takeIf { target.isBlank() }))
@@ -273,9 +344,9 @@ object IntentParser {
         val goalName = goalInText?.nome ?: session.focusOf(EntityRef.GOAL)?.label?.takeIf { refersBack || has(f, """\bmeta\b""") }
 
         // Quanto guardar numa data é uma decisão própria, antes do resumo genérico ou da compra.
-        if (has(f, """\bquanto\b""") && (has(f, """\b(guardar|poupar|aportar|reservar|separar|investir)\b""") ||
-                has(f, """\b(colocar|por|destinar)\b.*\b(reserva|meta|objetivo|poupanca|investimento)\b"""))) {
-            return call("capacidade_aporte", "data" to dateWord(f))
+        if (asksSavings(f)) {
+            return call("capacidade_aporte", "data" to futureDate(f, today)?.toString(), "valor" to savingsAmount(text, today)?.let { Fmt.arg(it) },
+                "estimativa" to "nao".takeIf { agendaOnly(f) })
         }
         if ((incomeName(f) != null || has(f, """\breceitas?\s+previstas?\b""")) && has(f, """\b(esta|previst\w*|cadastrad\w*|registrad\w*|agendad\w*|quando|cad[eê]|recebeu|encontr\w*)\b""")) {
             return call("buscar_receitas_previstas", "texto" to incomeName(f))
@@ -316,10 +387,36 @@ object IntentParser {
         // Compra: a mesma leitura do "Posso comprar?", simulada no motor único.
         runCatching { PurchaseIntentParser.parse(text, today) }.getOrNull()?.let { intent ->
             val cents = intent.amountCents
-            if (cents != null && Authorization.classify(text) == Authorization.Kind.Hypothetical) {
+            // "As contas de 12", "dia 12", "12/12" são datas: sem um valor de verdade na frase, não é compra.
+            val money = amount(f.replace(Regex("""\b(contas?|faturas?|boletos?|vencimento|vence|vencem)\s+(d[eo]\s+)?(dia\s+)?\d{1,2}\b"""), " "), today)
+            if (cents != null && money != null && Authorization.classify(text) == Authorization.Kind.Hypothetical) {
                 return call("simular_cenario", "tipo" to "gasto", "valor" to Fmt.arg(cents), "parcelas" to intent.count?.takeIf { it > 1 }?.toString(), "data" to intent.firstDate?.toString())
             }
         }
+        // O que está cadastrado no app: listas que a pessoa confere na tela de origem.
+        val asksList = has(f, """\b(quais|qual|quanto|quantas?|lista\w*|mostr\w*|ver|veja|me\s+diz|me\s+fala|resum\w*|como\s+(estao|andam|vao|esta|ta|anda))\b""")
+        val planDate = futureDate(f, today)
+        val explicitDay = planDate != null && has(f, """\bdia\s+\d{1,2}\b|\b\d{1,2}/\d{1,2}\b|\b\d{1,2}\s+de\s+[a-z]+\b|\b(amanha|hoje)\b|\b(fim|final)\s+d[eo]\s+mes\b""")
+        val wholePeriod = has(f, """\bsemana\b|\bproximos\s+\d+\s+dias\b|\bmes\s+que\s+vem\b""")
+        if (!has(f, """\bgastei\b""") && has(f, """\b(gastos?|contas?|despesas?|custos?)\s+(fix[ao]s?|recorrentes?|mensais|de\s+todo\s+mes)\b|\bassinaturas?\b|\bmensalidades?\b""")) return call("listar_fixos")
+        if (has(f, """\bfaturas?\b""") && !wholePeriod && !has(f, """\bquando\b""") && (asksList || has(f, """\bo\s+que\s+tem\b|\bitens\b|\bcompras\b|^(a\s+|as\s+|minha\s+|minhas\s+)?faturas?\b"""))) {
+            val card = Regex("""\bfaturas?\s+(?:d[oae]s?\s+)?(?:cartao\s+)?(.+?)[?.!\s]*$""").find(f)?.groupValues?.get(1)?.let(::name)
+                ?.replace(Regex("""\b(aberto|abertas?|cartao|cartoes|vencer|proxima|atual|esta|ta|agora)\b"""), " ")?.trim()
+            return call("faturas", "cartao" to card)
+        }
+        if (debtName == null && has(f, """\bdividas\b|\bemprestimos\b|\b(quanto|o\s+que)\s+(eu\s+)?devo\b|\b(minha|tenho|alguma)\s+divida\b""")) return call("listar_dividas")
+        if (goalName == null && (has(f, """\bquanto\b.*\b(guardado|guardei|poupado|poupei|reservado|juntei|na\s+reserva|nas\s+metas|em\s+metas)\b""") ||
+                (has(f, """\b(metas|objetivos|reservas)\b|\bminha\s+(meta|reserva)\b""") && asksList && !has(f, """\bplano\b""")))) return call("listar_metas")
+        if (value == null && has(f, """\b(limites?|orcamentos?|tetos?)\b""") && (asksList || has(f, """\b(estour\w+|pass\w+|dentro|sobr\w+|falt\w+)\b"""))) return call("listar_limites")
+        if (explicitDay && !wholePeriod && has(f, """\bo\s+que\b.*\b(tem|tenho|vence\w*|entra\w*|sai\w*|cai\w*|pago|recebo|acontece)\b|\b(agenda|movimentos?|lancamentos)\s+d[eoa]\b""")) {
+            return call("agenda_do_dia", "data" to planDate?.toString())
+        }
+        if (explicitDay && planDate!!.isAfter(today) && has(f, """\b(quanto|qual|como)\b.*\b(vou\s+ter|terei|tenho|vai\s+ter|fic\w+|estar\w*|saldo|resta\w*)\b|\bsaldo\b.*\b(em|no|dia|ate)\b""")) {
+            return call("saldo_previsto", "data" to planDate.toString())
+        }
+        if (has(f, """\bquando\b.*\b(cai|caem|recebo|entra|vou\s+receber|salario|pagamento|adiantamento)\b|\bproxim[ao]s?\s+(entradas?|receitas?|recebimentos?|salarios?)\b|\bquanto\b.*\b(vou\s+receber|tenho\s+(a|pra|para)\s+receber|ainda\s+entra|vai\s+entrar)\b""") &&
+            !has(f, """\b(posso|consigo|da\s+(pra|para))\b""")) return call("proximas_entradas")
+
         // Gasto por categoria, lugar e período.
         if (has(f, """\bquanto\b.*\b(gastei|gasto|gastamos|foi|paguei|torrei|saiu)\b""") || has(f, """\bgastos?\s+(com|em|de|no|na)\b""")) {
             val cat = category(f)
@@ -340,7 +437,7 @@ object IntentParser {
         if (has(f, """\bcomo\s+(uso|usar|usaria|gasto|aplico|aproveito|divido)\b""") && (value != null || has(f, """\b(13|decimo|bonus|ferias|restituicao|rescisao|extra)\b"""))) return call("montar_plano", "valor_extra" to value)
         if (debtName != null && has(f, """\b(como\s+(esta|ta|anda)|quanto\s+falta|falta\s+quanto|resumo|situacao|devo|vale\s+a\s+pena)\b""")) return call("revisar_divida", "divida" to debtName)
         if (goalName != null && has(f, """\b(como\s+(esta|ta|anda)|quanto\s+falta|falta\s+quanto|resumo|situacao|vou\s+conseguir|da\s+tempo)\b""")) return call("revisar_meta", "meta" to goalName)
-        if (has(f, """\bquanto\b.*\b(posso|da\s+(pra|para)|consigo)\s+(gastar|usar)\b|\bquanto\b.*\b(tenho|sobra|esta|ta|fica)\b.*\b(livre|disponivel|sobrando)\b|\b(qual|como)\b.*\b(meu\s+saldo|minha\s+situacao|minhas\s+financas|meu\s+dinheiro)\b|^(situacao|saldo|livre)\b""")) {
+        if (has(f, """\bquanto\b.*\b(posso|da\s+(pra|para)|consigo)\s+(gastar|usar)\b|\bquanto\b.*\b(tenho|sobra|esta|ta|fica)\b.*\b(livre|disponivel|sobrando)\b|\b(qual|como)\b.*\b(meu\s+saldo|minha\s+situacao|minhas\s+financas|meu\s+dinheiro)\b|^(situacao|saldo|livre|folga)\b|\b(como|qual|quanto)\b.*\b(folga|sobra|sobrando|sobrou)\b|\bquanto\s+(eu\s+)?tenho\b|\bcomo\s+(estou|to|tou)\b""")) {
             return call("situacao")
         }
         return null
