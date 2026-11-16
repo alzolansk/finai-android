@@ -161,7 +161,7 @@ object ActionPlanner {
 
     /** Lê a linha JSON de ação; nulo quando a resposta não pede escrita. */
     fun parseCall(reply: String): ActionRequest? {
-        val line = reply.lines().map { it.trim().trim('`') }.firstOrNull { it.startsWith("{") && it.contains("\"acao\"") } ?: return null
+        val line = AssistantTools.callObject(reply, "acao") ?: return null
         val args = AssistantTools.parseArgs(line)
         val name = args["acao"]?.takeIf { it in NAMES } ?: return null
         return ActionRequest(name, args - "acao")

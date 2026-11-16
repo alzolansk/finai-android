@@ -274,7 +274,15 @@ private fun ColumnScope.SuggestionForm(
             }
         }
 
-        if (d.kind.reviewOnly) {
+        if (d.kind == MovementKind.Unrecognized) {
+            // Formato novo: o usuário diz o que é e o quadro segue como o de uma compra ou entrada.
+            Notice(reviewText(d.kind), tone = Tone.Amber)
+            FieldLabel("O que é essa mensagem?", required = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SelectChip("É um gasto", false) { draft = d.copy(kind = MovementKind.Purchase, category = d.category) }
+                SelectChip("É uma entrada", false) { draft = d.copy(kind = MovementKind.OtherIncome, account = d.counterpart.ifBlank { null }) }
+            }
+        } else if (d.kind.reviewOnly) {
             Notice(reviewText(d.kind), tone = Tone.Rose)
         } else {
             if (d.type == TransactionType.Gasto) {
@@ -510,6 +518,7 @@ private fun kindLine(d: SuggestionDraft, installmentCents: Long?): String = when
     d.kind == MovementKind.Purchase && d.payment == null -> "Compra · forma de pagamento não informada"
     d.kind == MovementKind.Purchase -> "Compra no ${if (d.isCard) "crédito" else "débito / Pix"}"
     d.kind == MovementKind.PixReceived -> "Pix recebido · vira receita avulsa"
+    d.kind == MovementKind.OtherIncome -> "Entrada · vira receita avulsa"
     else -> d.kind.label
 }
 
@@ -517,5 +526,6 @@ private fun reviewText(kind: MovementKind): String = when (kind) {
     MovementKind.Refund -> "Estorno ou cancelamento não vira gasto nem receita sozinho. Se quiser registrar, use Editar; se a compra original está lançada, você pode excluí-la na Agenda."
     MovementKind.InvoicePayment -> "Pagamento de fatura: marque a fatura como paga na Agenda. Lançar como gasto contaria as compras duas vezes."
     MovementKind.Transfer -> "Transferência: use Editar para dizer de qual conta saiu e para onde foi."
+    MovementKind.Unrecognized -> "Não reconheci o formato dessa mensagem. Se for uma movimentação, diga o que é; se não for, toque em Ignorar."
     else -> "Confira e use Editar para registrar do jeito certo."
 }

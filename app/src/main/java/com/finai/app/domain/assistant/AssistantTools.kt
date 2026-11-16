@@ -98,14 +98,44 @@ object AssistantTools {
         "listar_dividas", "listar_metas", "listar_limites", "listar_fixos", "faturas", "agenda_do_dia", "proximas_entradas",
     )
 
-    private val PAIR = Regex(""""([a-z_]+)"\s*:\s*(?:"([^"]*)"|(-?[\d.,]+))""")
+    private val PAIR = Regex(""""([a-z_0-9]+)"\s*:\s*(?:"([^"]*)"|(-?\d[\d.]*|true|false))""")
 
     /** Lê a linha JSON de consulta; nulo quando a resposta já é texto para o usuário. */
     fun parseCall(reply: String): ToolCall? {
-        val line = reply.lines().map { it.trim().trim('`') }.firstOrNull { it.startsWith("{") && it.contains("\"consulta\"") } ?: return null
+        val line = callObject(reply, "consulta") ?: return null
         val args = parseArgs(line)
         val name = args["consulta"]?.takeIf { it in NAMES } ?: return null
         return ToolCall(name, args - "consulta")
+    }
+
+    /**
+     * O primeiro objeto JSON da resposta que tem a chave [key], numa linha só. Os modelos nem sempre
+     * respondem "somente com uma linha": vem em bloco ```json, quebrado em várias linhas, com uma
+     * frase antes, ou com os argumentos num objeto aninhado. Tudo isso é aceito; texto sem objeto não.
+     */
+    internal fun callObject(reply: String, key: String): String? {
+        var start = reply.indexOf('{')
+        while (start >= 0) {
+            var depth = 0
+            var inString = false
+            var escaped = false
+            var end = -1
+            var j = start
+            while (j < reply.length && end < 0) {
+                val c = reply[j]
+                if (inString) {
+                    if (escaped) escaped = false else if (c == '\\') escaped = true else if (c == '"') inString = false
+                } else if (c == '"') inString = true
+                else if (c == '{') depth++
+                else if (c == '}') { depth--; if (depth == 0) end = j }
+                j++
+            }
+            if (end < 0) return null
+            val obj = reply.substring(start, end + 1)
+            if (obj.contains("\"$key\"")) return obj.replace(Regex("""\s*\n\s*"""), " ")
+            start = reply.indexOf('{', end + 1)
+        }
+        return null
     }
 
     internal fun parseArgs(line: String): Map<String, String> =

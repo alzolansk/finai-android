@@ -74,4 +74,22 @@ class AssistantToolsTest {
         assertTrue(request.prompt.contains("Fato 10"))
         assertTrue(!request.prompt.contains("Fato 11"))
     }
+
+    @Test fun toolCallIsReadFromFencedMultilineAndNestedJson() {
+        // Uma linha, como o catálogo pede.
+        assertEquals("situacao", AssistantTools.parseCall("""{"consulta":"situacao"}""")!!.name)
+        // Bloco de código, em várias linhas, com frase antes.
+        val fenced = "Vou consultar.\n```json\n{\n  \"consulta\": \"faturas\",\n  \"cartao\": \"nubank\"\n}\n```"
+        val call = AssistantTools.parseCall(fenced)!!
+        assertEquals("faturas", call.name)
+        assertEquals("nubank", call.args["cartao"])
+        // Argumentos num objeto aninhado e número sem aspas.
+        val action = ActionPlanner.parseCall("""{"acao":"guardar_meta","args":{"meta":"viagem","valor":200}}""")!!
+        assertEquals(ActionPlanner.CONTRIBUTE, action.name)
+        assertEquals("viagem", action.args["meta"])
+        assertEquals("200", action.args["valor"])
+        // Texto sem objeto, ou objeto sem a chave, não é chamada.
+        assertNull(AssistantTools.parseCall("Você tem R$ 200 livres."))
+        assertNull(AssistantTools.parseCall("""{"outra":"coisa"}"""))
+    }
 }

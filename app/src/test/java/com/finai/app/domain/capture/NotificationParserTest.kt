@@ -234,4 +234,27 @@ class NotificationParserTest {
         assertEquals(NotificationParser.signatureOf("Compra no Crédito  de R$ 42,90"), NotificationParser.signatureOf("compra no credito de r$ 42,90"))
         assertNotEquals(NotificationParser.signatureOf("R$ 42,90"), NotificationParser.signatureOf("R$ 42,91"))
     }
+
+    // ── formato que as regras não conhecem ──────────────────────────────
+
+    @Test fun unknownFormatWithAValueGoesToReviewInsteadOfVanishing() {
+        val outcome = parseOne("Banco Novo", "Movimentacao na sua conta: R$ 87,40 em PADARIA CENTRAL")
+        val m = (outcome as ParseOutcome.Movement).movement
+        assertEquals(MovementKind.Unrecognized, m.kind)
+        assertEquals(8_740L, m.amountCents)
+        assertTrue(m.kind.reviewOnly)
+        // Sem dizer o que é, não salva.
+        assertEquals(listOf(MissingField.Review), SuggestionRules.missing(SuggestionRules.draftOf(m), null))
+        // O usuário diz "é um gasto": segue como uma compra comum.
+        val asExpense = SuggestionRules.draftOf(m).copy(kind = MovementKind.Purchase)
+        assertTrue(MissingField.Review !in SuggestionRules.missing(asExpense, null))
+        // "É uma entrada": vira receita.
+        assertEquals(com.finai.app.domain.TransactionType.Receita, SuggestionRules.draftOf(m).copy(kind = MovementKind.OtherIncome).type)
+    }
+
+    @Test fun unknownFormatStillIgnoresAdsLimitsAndTextWithoutValue() {
+        assertTrue(parseOne("Banco Novo", "Aproveite: emprestimo de ate R$ 5.000,00 para voce") is ParseOutcome.Ignored)
+        assertTrue(parseOne("Banco Novo", "Seu limite agora e de R$ 3.000,00") is ParseOutcome.Ignored)
+        assertTrue(parseOne("Banco Novo", "Sua fatura esta disponivel no app") is ParseOutcome.Ignored)
+    }
 }

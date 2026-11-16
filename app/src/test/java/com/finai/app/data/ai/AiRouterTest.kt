@@ -150,4 +150,19 @@ class AiRouterTest {
         assertEquals(AiResponse.Success("resposta cacheada"), second)
         assertEquals(1, gemini.callCount)
     }
+
+    @Test
+    fun `provedor que nunca responde nao prende o roteador nem gasta os outros`() = runTest {
+        val stuck = object : AiProvider {
+            override suspend fun generate(request: AiRequest): AiResponse = kotlinx.coroutines.awaitCancellation()
+        }
+        val groq = FakeProvider(AiResponse.Success("não devia ser chamado"))
+        val router = AiRouter(FakeUsageTracker(), listOf(ProviderId.GEMINI to stuck, ProviderId.GROQ to groq), providerTimeoutMs = 150)
+
+        val response = router.generate(request("preso"))
+
+        assertTrue(response is AiResponse.Unavailable && response.kind == AiFailureKind.TIMEOUT)
+        // Sem resposta nem erro é a rede: tentar os outros só multiplicaria a espera.
+        assertEquals(0, groq.callCount)
+    }
 }

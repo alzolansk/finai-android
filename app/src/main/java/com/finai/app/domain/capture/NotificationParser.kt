@@ -54,9 +54,23 @@ object NotificationParser {
         val hasVerb = TX_VERB.containsMatchIn(f)
         if (!hasVerb && PROMO.containsMatchIn(f)) return ParseOutcome.Ignored(IgnoreReason.Promotion)
 
-        val kind = kindOf(f) ?: return ParseOutcome.Ignored(
-            if (LIMIT_WORDS.containsMatchIn(f)) IgnoreReason.LimitInfo else IgnoreReason.NoMovement,
-        )
+        val kind = kindOf(f) ?: run {
+            // Formato que as regras não conhecem. Com um valor em reais que não é limite nem saldo,
+            // e sem cara de propaganda, vai para revisão: o usuário diz o que é. Sem isso, some.
+            val usable = amountsIn(text, f).filter { it.role != AmountRole.Excluded }.map { it.cents }.distinct()
+            if (usable.isEmpty() || PROMO.containsMatchIn(f) || LIMIT_WORDS.containsMatchIn(f)) {
+                return ParseOutcome.Ignored(if (LIMIT_WORDS.containsMatchIn(f)) IgnoreReason.LimitInfo else IgnoreReason.NoMovement)
+            }
+            val (date, explicit) = dateOf(f, postedDay)
+            return ParseOutcome.Movement(
+                ParsedMovement(
+                    kind = MovementKind.Unrecognized, amountCents = usable.singleOrNull(), candidatesCents = if (usable.size > 1) usable else emptyList(),
+                    counterpart = counterpartOf(MovementKind.Unrecognized, text, f), date = date, dateExplicit = explicit,
+                    accountHint = knownAccounts.firstOrNull { name -> mentions(f, name) }, ambiguous = usable.size > 1,
+                ),
+                signatureOf(text),
+            )
+        }
 
         val amounts = amountsIn(text, f)
         val count = if (kind == MovementKind.InstallmentPurchase) installmentCount(f) else null

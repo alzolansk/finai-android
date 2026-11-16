@@ -52,9 +52,16 @@ enum class MovementKind(val label: String, val reviewOnly: Boolean) {
     PixReceived("Pix recebido", false),
     Refund("Estorno ou cancelamento", true),
     InvoicePayment("Pagamento de fatura", true),
-    Transfer("Transferência", true);
+    Transfer("Transferência", true),
+    /**
+     * Mensagem de um app escolhido, com valor em reais, que nenhuma regra reconheceu (formato novo
+     * do banco). Em vez de sumir, vira sugestão para o usuário dizer o que é.
+     */
+    Unrecognized("Movimentação não reconhecida", true),
+    /** Entrada que não é Pix, dita pelo usuário ao revisar uma [Unrecognized]. */
+    OtherIncome("Entrada", false);
 
-    val isIncome: Boolean get() = this == PixReceived
+    val isIncome: Boolean get() = this == PixReceived || this == OtherIncome
     val isCardPurchase: Boolean get() = this == CreditPurchase || this == InstallmentPurchase
 }
 

@@ -4,6 +4,11 @@ import android.content.Context
 import com.finai.app.data.prefs.AiKeyStore
 import com.finai.app.util.FinaiLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The Fase 3 fallback layer (planning.md §7.3/§9): the single [AiProvider]
@@ -27,6 +32,12 @@ import kotlinx.coroutines.CancellationException
 class AiRouter(
     private val usageStore: UsageTracker,
     private val adapters: List<Pair<ProviderId, AiProvider>>,
+    /**
+     * Quanto o roteador espera por um provedor. Os adaptadores já têm limite de conexão e de
+     * leitura, mas o `HttpURLConnection` não limita a resolução de DNS: numa rede que aceita a
+     * conexão e não resolve nomes, a chamada ficava presa e o "pensando" do chat nunca acabava.
+     */
+    private val providerTimeoutMs: Long = PROVIDER_TIMEOUT_MS,
 ) : AiProvider {
 
     constructor(context: Context) : this(ProviderUsageStore.get(context), defaultAdapters(context))
@@ -71,7 +82,17 @@ class AiRouter(
             }
 
             usageStore.recordAttempt(providerId)
-            when (val response = adapter.generate(request)) {
+            val response = generateWithLimit(adapter, request)
+            if (response == null) {
+                // Sem resposta nem erro dentro do limite: é a rede, não o provedor. Tentar os outros
+                // só multiplicaria a espera.
+                FinaiLog.i(TAG, "${providerId.displayName} sem resposta em ${providerTimeoutMs / 1000}s; roteador desiste.")
+                return AiResponse.Unavailable(
+                    "A IA não respondeu em ${providerTimeoutMs / 1000} segundos. Confira a conexão com a internet. Os números continuam calculados normalmente.",
+                    AiFailureKind.TIMEOUT,
+                )
+            }
+            when (response) {
                 is AiResponse.Success -> {
                     AiResponseCache.put(request, response.text)
                     return response
@@ -105,6 +126,21 @@ class AiRouter(
     }
 
     /**
+     * A chamada roda num escopo próprio: o `await` devolve no limite mesmo com a thread de IO presa
+     * no DNS (bloqueio que não é cancelável). O relógio do limite também corre nesse escopo.
+     */
+    private suspend fun generateWithLimit(adapter: AiProvider, request: AiRequest): AiResponse? {
+        val call = background.async { adapter.generate(request) }
+        val guarded = background.async { withTimeoutOrNull(providerTimeoutMs) { call.await() } }
+        return try {
+            guarded.await().also { if (it == null) call.cancel() }
+        } catch (e: CancellationException) {
+            call.cancel(); guarded.cancel()
+            throw e
+        }
+    }
+
+    /**
      * Quanto o motivo de uma falha ajuda o usuário a resolvê-la. Menor é
      * melhor: uma chave inválida ou cota estourada é acionável; "não configurei
      * esse provedor" é ruído quando outro provedor de fato falhou.
@@ -120,6 +156,11 @@ class AiRouter(
 
     companion object {
         private const val TAG = "AiRouter"
+
+        /** Acima do pior caso legítimo de um adaptador (15 s de conexão + 30 s de leitura). */
+        const val PROVIDER_TIMEOUT_MS = 50_000L
+
+        private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         private fun defaultAdapters(context: Context): List<Pair<ProviderId, AiProvider>> =
             ProviderId.entries.map { it to adapterFor(context, it) }
