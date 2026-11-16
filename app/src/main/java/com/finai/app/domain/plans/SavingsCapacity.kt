@@ -48,7 +48,48 @@ data class SavingsCapacity(val months: List<MonthCapacity>, val variableAverageC
     }
 }
 
-enum class GoalSeal(val label: String) { EmDia("Em dia"), NaoCabe("Não cabe"), Continua("Contínua"), Concluida("Concluída") }
+enum class GoalSeal(val label: String) {
+    EmDia("Em dia"), NaoCabe("Não cabe"), Continua("Contínua"), Concluida("Concluída"),
+    /** A meta cabe, mas nada foi guardado nela nos últimos [GoalRhythm.STALE_DAYS] dias. */
+    SemAporte("Sem aporte recente"),
+    /** Há aportes recentes, mas abaixo do que a meta pede por mês. */
+    Abaixo("Abaixo do ritmo"),
+}
+
+/**
+ * O ritmo de verdade de uma meta, pelos aportes registrados: quanto foi guardado por mês nos
+ * últimos três meses contra o que ela pede por mês para chegar no prazo. Antes o selo "Em dia"
+ * só dizia que a meta cabia na sobra, mesmo com nada guardado.
+ */
+data class GoalRhythm(
+    val askCents: Long,
+    /** Média mensal guardada na janela (o tempo desde o primeiro aporte, até 3 meses). */
+    val recentMonthlyCents: Long,
+    val lastContribution: LocalDate?,
+    val state: State,
+) {
+    enum class State { NoRitmo, Abaixo, SemAporte }
+
+    companion object {
+        const val STALE_DAYS = 60L
+        const val WINDOW_MONTHS = 3L
+        /** Guardar 90% do que a meta pede ainda conta como no ritmo. */
+        const val ENOUGH_PERCENT = 90
+
+        fun of(askCents: Long, records: List<com.finai.app.domain.ContributionRecord>, today: LocalDate): GoalRhythm {
+            val done = records.filter { !it.date.isAfter(today) }
+            val last = done.maxOfOrNull { it.date }
+            if (last == null || ChronoUnit.DAYS.between(last, today) > STALE_DAYS) return GoalRhythm(askCents, 0, last, State.SemAporte)
+            val since = today.minusMonths(WINDOW_MONTHS)
+            val window = done.filter { it.date.isAfter(since) }
+            // Quem começou a guardar há três semanas não é julgado como se guardasse há três meses.
+            val months = (ChronoUnit.MONTHS.between(YearMonth.from(done.minOf { it.date }), YearMonth.from(today)) + 1).coerceIn(1, WINDOW_MONTHS)
+            val monthly = window.sumOf { it.cents } / months
+            val enough = askCents <= 0 || monthly * 100 >= askCents * ENOUGH_PERCENT
+            return GoalRhythm(askCents, monthly, last, if (enough) State.NoRitmo else State.Abaixo)
+        }
+    }
+}
 
 data class GoalAsk(val id: Long, val name: String, val monthlyCents: Long, val priority: Int, val missingCents: Long, val deadline: YearMonth?)
 
@@ -95,11 +136,17 @@ object GoalConflictResolver {
         return GoalConflict(loser.id, loser.name, total, fitsCents, loser.deadline!!, current.plusMonths(months), ceil(loser.missingCents.toDouble() / months).toLong())
     }
 
-    fun seal(objetivo: ObjetivoEntity, conflict: GoalConflict?, today: LocalDate): GoalSeal = when {
+    /**
+     * [rhythm] nulo = sem histórico de aportes à mão (testes e telas antigas): a meta que cabe é
+     * "Em dia". Com ele, "Em dia" só vale para quem está guardando o que a meta pede.
+     */
+    fun seal(objetivo: ObjetivoEntity, conflict: GoalConflict?, today: LocalDate, rhythm: GoalRhythm? = null): GoalSeal = when {
         objetivo.isOpenReserve -> GoalSeal.Continua
         objetivo.concluidoEm != null || objetivo.valorGuardadoCentavos >= objetivo.valorAlvoCentavos -> GoalSeal.Concluida
         conflict?.goalId == objetivo.id -> GoalSeal.NaoCabe
         objetivo.prazo.toLocalDate().isBefore(today) -> GoalSeal.NaoCabe
+        rhythm?.state == GoalRhythm.State.SemAporte -> GoalSeal.SemAporte
+        rhythm?.state == GoalRhythm.State.Abaixo -> GoalSeal.Abaixo
         else -> GoalSeal.EmDia
     }
 }

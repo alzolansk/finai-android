@@ -154,3 +154,60 @@ class CommitmentsScheduleTest {
         assertTrue(o.amountCents <= 100_000)
     }
 }
+
+/** Ritmo real das metas pelos aportes registrados, e a sugestão de conta fixa pelo histórico. */
+class GoalRhythmAndFixedTest {
+    private fun rec(date: LocalDate, cents: Long) = com.finai.app.domain.ContributionRecord(1, date, cents, "Itaú")
+    private val chile = goal(1, "Chile", 600_000, 100_000, YearMonth.of(2027, 5), 1)
+
+    @Test fun goalThatFitsButGetsNothingIsNotOnTrack() {
+        val none = GoalRhythm.of(100_000, emptyList(), TODAY)
+        assertEquals(GoalSeal.SemAporte, GoalConflictResolver.seal(chile, null, TODAY, none))
+        // Último aporte há mais de dois meses também conta como parado.
+        val stale = GoalRhythm.of(100_000, listOf(rec(TODAY.minusDays(75), 100_000)), TODAY)
+        assertEquals(GoalRhythm.State.SemAporte, stale.state)
+    }
+
+    @Test fun recentContributionsBelowTheAskShowTheRealPace() {
+        val r = GoalRhythm.of(100_000, listOf(rec(TODAY.minusDays(70), 30_000), rec(TODAY.minusDays(40), 30_000), rec(TODAY.minusDays(5), 30_000)), TODAY)
+        assertEquals(GoalRhythm.State.Abaixo, r.state)
+        assertEquals(30_000L, r.recentMonthlyCents)
+        assertEquals(GoalSeal.Abaixo, GoalConflictResolver.seal(chile, null, TODAY, r))
+    }
+
+    @Test fun savingWhatTheGoalAsksIsOnTrackEvenIfItJustStarted() {
+        // Primeiro aporte há uma semana: a janela é de um mês, não de três.
+        val fresh = GoalRhythm.of(100_000, listOf(rec(TODAY.minusDays(7), 95_000)), TODAY)
+        assertEquals(GoalRhythm.State.NoRitmo, fresh.state)
+        assertEquals(GoalSeal.EmDia, GoalConflictResolver.seal(chile, null, TODAY, fresh))
+        // Conflito e prazo vencido continuam mandando no selo.
+        val late = goal(6, "Y", 100, 0, YearMonth.of(2026, 9), 3)
+        assertEquals(GoalSeal.NaoCabe, GoalConflictResolver.seal(late, null, TODAY, fresh))
+    }
+
+    private fun tx(id: Long, date: LocalDate, desc: String, cents: Long, recorrente: Boolean = false) = TransacaoEntity(
+        id = id, data = date.toEpochMillis(), descricao = desc, valorCentavos = cents, categoria = "Serviços",
+        contaOrigem = "Itaú", recorrente = recorrente, tipo = "Gasto", origem = "manual",
+    )
+
+    @Test fun sameBillOncePerMonthIsSuggestedAsFixed() {
+        val gym = listOf(tx(1, LocalDate.of(2026, 9, 5), "Academia Corpo", 11_000), tx(2, LocalDate.of(2026, 10, 6), "Academia Corpo", 11_000), tx(3, LocalDate.of(2026, 11, 5), "Academia Corpo", 11_500))
+        val found = com.finai.app.domain.RecurringSuggestions.find(gym, emptyList(), TODAY).single()
+        assertEquals(3, found.monthsSeen)
+        assertEquals(11_000L, found.cents)
+        assertEquals(3L, found.latest.id)
+    }
+
+    @Test fun habitsVariableValuesAndAlreadyFixedAreNotSuggested() {
+        // Várias vezes no mês: hábito, não conta fixa.
+        val bakery = (0 until 9).map { tx(10L + it, LocalDate.of(2026, 9 + it / 3, 3 + it % 3 * 9), "Padaria Central", 2_000) }
+        // Valor muito diferente de um mês para o outro.
+        val market = listOf(tx(30, LocalDate.of(2026, 9, 5), "Loja Azul", 10_000), tx(31, LocalDate.of(2026, 10, 5), "Loja Azul", 30_000), tx(32, LocalDate.of(2026, 11, 5), "Loja Azul", 10_000))
+        // Só dois meses.
+        val twice = listOf(tx(40, LocalDate.of(2026, 10, 5), "Curso Ingles", 20_000), tx(41, LocalDate.of(2026, 11, 5), "Curso Ingles", 20_000))
+        // Já existe como "todo mês".
+        val fixed = listOf(tx(50, LocalDate.of(2026, 9, 5), "Internet Fibra", 12_000), tx(51, LocalDate.of(2026, 10, 5), "Internet Fibra", 12_000),
+            tx(52, LocalDate.of(2026, 11, 5), "Internet Fibra", 12_000), tx(53, LocalDate.of(2026, 11, 5), "Internet Fibra", 12_000, recorrente = true))
+        assertTrue(com.finai.app.domain.RecurringSuggestions.find(bakery + market + twice + fixed, emptyList(), TODAY).isEmpty())
+    }
+}

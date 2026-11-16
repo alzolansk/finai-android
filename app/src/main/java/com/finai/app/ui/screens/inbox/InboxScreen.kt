@@ -137,12 +137,13 @@ fun InboxScreen(
                             InboxGroup.Watch -> InboxActions { actionModifier ->
                                 ActionButton(item.insight?.actionLabel?.takeIf { it.isNotBlank() }
                                     ?: when {
+                                        item.kind == "fixo" -> "Tornar fixo"
                                         item.kind == "acompanhamento" -> "Abrir no chat"
                                         item.kind in setOf("limite", "coach", "assinatura") -> "Ver gastos"
                                         else -> "Ver na Agenda"
                                     },
                                     { onOpen(item) }, actionModifier, primary = true)
-                                ActionButton(item.insight?.dismissLabel ?: "Dispensar", { onDismiss(item) }, actionModifier)
+                                ActionButton(item.insight?.dismissLabel ?: if (item.kind == "fixo") "Não é fixo" else "Dispensar", { onDismiss(item) }, actionModifier)
                             }
                         }
                     }

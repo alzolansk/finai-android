@@ -90,6 +90,13 @@ object InboxCatalog {
             add(InboxItem(id, "meta", insight.title, insight.detail, value, insight = insight,
                 alert = FinanceAlert(id, AlertSeverity.Warning, insight.title, insight.detail, AlertKind.Goal, value)))
         }
+        // Gasto que se repete todo mês sem estar marcado: enquanto não é fixo, fica fora da previsão.
+        RecurringSuggestions.find(transacoes, contas, today).take(3).forEach { c ->
+            add(InboxItem("fixo-${c.key}", "fixo", "${c.name} parece uma conta fixa",
+                "Apareceu em ${c.monthsSeen} dos últimos ${RecurringSuggestions.WINDOW_MONTHS} meses, por volta do dia ${c.day}. " +
+                    "Marcada como \"todo mês\", ela entra na previsão dos próximos meses.",
+                c.cents, fixed = c))
+        }
         coach?.let { pattern ->
             add(InboxItem(pattern.id, "coach", pattern.title, pattern.detail,
                 alert = FinanceAlert(pattern.id, AlertSeverity.Warning, pattern.title, pattern.detail, AlertKind.Budget)))

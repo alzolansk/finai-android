@@ -428,6 +428,7 @@ fun FinaiApp(
                                         InsightAction.AddIncome -> { transactionEntryInitialType = com.finai.app.domain.TransactionType.Receita.name; showAddTransaction = true }
                                         else -> navigateTo(FinaiDestination.Agenda)
                                     }
+                                    item.kind == "fixo" -> item.fixed?.let { financeViewModel.makeFixed(item) }
                                     item.kind == "acompanhamento" -> viewModel.openChat()
                                     item.kind == "limite" || item.kind == "coach" -> navigateTo(FinaiDestination.Spending)
                                     item.movement?.source is com.finai.app.domain.CycleSource.Parcela -> homeMovement = item.movement

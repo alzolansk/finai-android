@@ -24,6 +24,8 @@ data class InboxItem(
     val suggestion: SugestaoLancamentoEntity? = null,
     val insight: GoalInsight? = null,
     val movement: TimelineMovement? = null,
+    /** Gasto que parece conta fixa ([com.finai.app.domain.RecurringSuggestions]). */
+    val fixed: com.finai.app.domain.FixedCandidate? = null,
 ) {
     val stateType: String get() = "$kind:$level"
 }
@@ -31,7 +33,8 @@ data class InboxItem(
 object InboxRules {
     fun worsened(item: InboxItem, state: AvisoEntity): Boolean {
         // Decisão confirmada ("Manter separadas") não é um aviso financeiro reabrível.
-        if (item.insight?.permanentDismiss == true || item.kind == "coach") return false
+        // "Não é fixo" também é uma decisão: a sugestão não volta porque o valor mudou.
+        if (item.insight?.permanentDismiss == true || item.kind == "coach" || item.kind == "fixo") return false
         val previousLevel = state.tipo.substringAfterLast(':', "0").toIntOrNull() ?: 0
         return item.level > previousLevel ||
             abs(item.valueCents.toDouble() - state.valorRef) > abs(state.valorRef.toDouble()) * 0.20

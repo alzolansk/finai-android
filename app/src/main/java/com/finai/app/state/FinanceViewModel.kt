@@ -909,6 +909,16 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         com.finai.app.data.notifications.RichNotifier(getApplication()).cancel(item.id)
         if (item.kind == "coach") prefs.dismissInsight(item.id)
     }
+    /**
+     * "Tornar fixo" na Caixa: o lançamento mais recente vira "todo mês" a partir da data dele. Os
+     * meses anteriores continuam como foram lançados; os próximos passam a entrar na previsão.
+     */
+    fun makeFixed(item: com.finai.app.domain.inbox.InboxItem) = launchSafely("marcar como conta fixa") {
+        val latest = item.fixed?.latest ?: return@launchSafely
+        val row = uiState.value.rawTransacoes.firstOrNull { it.id == latest.id } ?: return@launchSafely
+        repository.salvarTransacao(row.copy(recorrente = true))
+        inbox.dismiss(item, LocalDate.now())
+    }
     fun snoozeInbox(item: com.finai.app.domain.inbox.InboxItem, until: LocalDate) = launchSafely("adiar o aviso") {
         inbox.snooze(item, until, LocalDate.now())
         FinaiNotifier(getApplication()).cancelFinanceAlerts()

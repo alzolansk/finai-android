@@ -156,8 +156,10 @@ private fun LazyListScope.goalsTab(
         EmptyStateCard("Nenhuma meta ainda. Crie uma viagem, uma compra ou uma reserva e o app diz quanto guardar por mês.", "Criar meta", onNewGoal)
     }
     items(active, key = { "g-${it.id}" }) { goal ->
-        GoalCard(goal, GoalConflictResolver.seal(goal, conflict, today), v2.asks.firstOrNull { it.id == goal.id }?.monthlyCents ?: 0,
-            contributions[goal.id].orEmpty(), today, onContribute, onEdit, onAsk)
+        val monthly = v2.asks.firstOrNull { it.id == goal.id }?.monthlyCents ?: 0
+        val rhythm = com.finai.app.domain.plans.GoalRhythm.of(monthly, contributions[goal.id].orEmpty(), today)
+        GoalCard(goal, GoalConflictResolver.seal(goal, conflict, today, rhythm), monthly,
+            contributions[goal.id].orEmpty(), today, onContribute, onEdit, onAsk, rhythm)
     }
     if (done.isNotEmpty()) {
         item("done-head") { SectionHeader("Concluídas") }
@@ -169,7 +171,7 @@ private fun LazyListScope.goalsTab(
 private fun SealTag(seal: GoalSeal) {
     val (bg, fg) = when (seal) {
         GoalSeal.EmDia, GoalSeal.Concluida -> FinaiColors.EmeraldSoftBg to FinaiColors.EmeraldDark
-        GoalSeal.NaoCabe -> FinaiColors.AmberSoftBg to FinaiColors.AmberDark
+        GoalSeal.NaoCabe, GoalSeal.SemAporte, GoalSeal.Abaixo -> FinaiColors.AmberSoftBg to FinaiColors.AmberDark
         GoalSeal.Continua -> FinaiColors.SkySoftBg to FinaiColors.Sky
     }
     PillTag(seal.label, bg, fg)
@@ -179,6 +181,7 @@ private fun SealTag(seal: GoalSeal) {
 private fun GoalCard(
     goal: ObjetivoEntity, seal: GoalSeal, monthlyCents: Long, records: List<ContributionRecord>, today: LocalDate,
     onContribute: (ObjetivoEntity) -> Unit, onEdit: (ObjetivoEntity) -> Unit, onAsk: (ObjetivoEntity) -> Unit,
+    rhythm: com.finai.app.domain.plans.GoalRhythm? = null,
 ) {
     var open by rememberSaveable(goal.id) { mutableStateOf(false) }
     val progress = if (goal.valorAlvoCentavos <= 0) 0f else (goal.valorGuardadoCentavos.toFloat() / goal.valorAlvoCentavos).coerceIn(0f, 1f)
@@ -207,6 +210,12 @@ private fun GoalCard(
                     else -> "${brl(monthlyCents)}/mês até ${monthYear(deadline)}"
                 },
                 fontSize = 13.sp, color = FinaiColors.TextMuted, modifier = Modifier.padding(top = 8.dp))
+            // O porquê do selo, pelos aportes registrados.
+            when (seal) {
+                GoalSeal.SemAporte -> if (rhythm?.lastContribution == null) "Nenhum aporte registrado ainda." else "Nada guardado nos últimos dois meses."
+                GoalSeal.Abaixo -> "Você tem guardado cerca de ${brl(rhythm?.recentMonthlyCents ?: 0)}/mês."
+                else -> null
+            }?.let { Text(it, fontSize = 13.sp, color = FinaiColors.AmberDark, modifier = Modifier.padding(top = 2.dp)) }
         }
         if (open) {
             val last = records.firstOrNull()

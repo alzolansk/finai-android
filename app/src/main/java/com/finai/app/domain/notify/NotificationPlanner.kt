@@ -93,6 +93,8 @@ object NotificationPlanner {
             "meta" -> NotifySpec(item.id, NotifyLook.Goal, "SUAS METAS", item.title, item.body,
                 buttons = listOf(NotifyButton("Ver planos", NotifyAction.OpenPlans, primary = true), NotifyButton("Dispensar", NotifyAction.Dismiss)), tap = NotifyAction.OpenPlans)
             "captura" -> null // tem notificação própria ([forCapture]), postada na hora da leitura
+            // Sugestão de conta fixa fica só na Caixa: não é urgente e não deve voltar todo dia.
+            "fixo" -> null
             else -> NotifySpec(item.id, NotifyLook.Bill, "PARA VOCÊ VER", item.title, item.body,
                 buttons = listOf(NotifyButton("Abrir a Caixa", NotifyAction.OpenInbox, primary = true), NotifyButton("Dispensar", NotifyAction.Dismiss)))
         }
