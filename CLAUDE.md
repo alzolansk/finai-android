@@ -43,10 +43,18 @@ Navegação: Hoje · Agenda · [+] · Gastos · Planos, com Caixa e Assistente n
 - **Visão do ano** (`domain/closing/YearOverview.kt`): em Gastos › ano, a sobra de cada mês e as
   categorias que mais mudaram.
 
-**Não validado em aparelho** (o usuário testa no celular com o APK pessoal): tudo acima, mais as
-três entregas anteriores do assistente (janela de fontes, chat novo, parcelado fora do cartão).
-Nunca executados: os testes instrumentados das migrações 17→22 e o executor do assistente contra o
-Room. Notificação real de banco e chave real de IA também nunca foram testadas.
+**Conferido no emulador (Pixel 6 API 34, 16/11):** o app abre com o APK novo; digitar o saldo na
+conciliação não trava ("123456", apagar, "7" = "1.234,57"); o saldo por conta, a visão do ano em
+Gastos, os selos de ritmo em Planos e as seções Bloqueio e Backup automático aparecem; o widget
+está registrado. 21 testes instrumentados verdes: `FinaiDatabaseMigrationTest`, migrações 17→22
+(primeira execução), `AssistantIncomeActionsTest`, `CardPurchaseRepositoryTest`, `HomeV2Test`.
+
+**Não validado:** no celular, nada desta entrega nem das três anteriores do assistente (janela de
+fontes, chat novo, parcelado fora do cartão). No emulador não foram exercitados: a compra no cartão
+pelo chat, gravar o backup numa pasta, o desbloqueio por biometria (o AVD não tem senha), o widget
+na tela inicial, a sugestão de conta fixa e a notificação não reconhecida. Notificação real de
+banco e chave real de IA nunca foram testadas. O executor do assistente contra o Room segue sem
+teste instrumentado.
 
 ## Regras que continuam valendo
 
