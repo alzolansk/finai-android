@@ -191,3 +191,20 @@ confirmação, substituindo todos os dados do aparelho numa transação.
   os acompanhamentos e os planos aceitos. Nada disso sai do aparelho.
 - **Acompanhamentos** são avaliados localmente (ao mudar os dados e na checagem diária); o aviso é uma notificação local.
 
+## Backup automático, widget e bloqueio do app (16/11/2026)
+
+- **Backup automático** (`data/backup/AutoBackup.kt`, desligado por padrão): o usuário escolhe uma
+  pasta pelo seletor do sistema (Storage Access Framework, sem permissão nova no manifesto) e o app
+  grava ali uma cópia por dia, mantendo as 7 mais recentes. É o mesmo arquivo de "Exportar dados":
+  JSON **sem criptografia**, sem chaves de IA. O arquivo sai do controle do app; se a pasta
+  sincroniza com a nuvem (Drive, por exemplo), a cópia vai junto, por escolha do usuário. A rotina
+  não usa rede. Um app vazio não sobrescreve backups existentes. "Desligar" para de gravar e não
+  apaga o que já está na pasta.
+- **Widget "Livre até o salário"** (`data/widget/FreeWidget.kt`): mostra na tela inicial o valor
+  livre e o valor por dia, calculados no aparelho. Com o bloqueio do app ligado, o valor não
+  aparece ("Abra para ver"). Nada é enviado.
+- **Bloqueio do app** (`ui/components/AppLock.kt`, desligado por padrão): usa o diálogo de
+  biometria ou a confirmação de senha do próprio Android; o app não vê nem guarda a biometria.
+  **Não cifra os dados**: evita que alguém com o celular desbloqueado abra o app, não protege
+  contra quem tem acesso de depuração ao aparelho.
+- **Sugestão de conta fixa e ritmo das metas**: cálculo local sobre os lançamentos; não usam IA.
