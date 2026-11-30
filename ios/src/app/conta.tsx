@@ -69,7 +69,7 @@ export default function ContaScreen() {
         <Row>
           {balances.contas.length > 1 ? <Button label="Transferir" onPress={() => router.push({ pathname: '/transferir', params: { de: conta.nome } })} /> : null}
           <Button label="Conferir saldo" onPress={() => router.push({ pathname: '/conferir-saldo', params })} />
-          <Button label="Lançar" onPress={() => router.push('/lancar')} />
+          <Button label="Lançar" onPress={() => router.push({ pathname: '/lancar', params: { conta: conta.nome } })} />
         </Row>
 
         <View>

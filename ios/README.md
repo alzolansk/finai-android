@@ -118,3 +118,13 @@ Carteira, compromissos, orçamento, metas e os lançamentos já existentes leem 
 - **Dispensa:** `meta.preservado.avisos`, no formato do Android. Dispensado só volta se piorar;
   "Não é fixo", coach e fechamento não voltam. "Mostrar os dispensados" desfaz as dispensas.
 
+## Lançar e Transações (Fase 6)
+
+- **"+" (`src/app/lancar.tsx`):** saída, entrada, transferência; frase ("35,90 de farmácia hoje no pix"),
+  que só preenche os campos; cartão de à vista a 24×; Repetir; "vou pagar" vira conta a pagar; efeito
+  no livre antes de salvar. Abre também com `editar`, `duplicar` (+ `mes`) e `conta`.
+- **Transações:** a lista sai de `../web/src/domain/transactions.ts`; filtros em `src/state/transactions.ts`
+  (Zustand), folha `filtros.tsx`, detalhe `lancamento.tsx`.
+- **Intérprete de frase:** `../web/src/agent/interpret.ts`, importado como `@agent/interpret` (só ele:
+  o resto de `web/src/agent` fala com provedores de IA e não entra no app ainda).
+

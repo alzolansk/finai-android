@@ -65,7 +65,8 @@
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/src/$1",
       "^@domain/(.*)$": "<rootDir>/../web/src/domain/$1",
-      "^@data/(.*)$": "<rootDir>/../web/src/data/$1"
+      "^@data/(.*)$": "<rootDir>/../web/src/data/$1",
+      "^@agent/(.*)$": "<rootDir>/../web/src/agent/$1"
     }
   }
 }

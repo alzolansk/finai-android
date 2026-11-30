@@ -1,12 +1,12 @@
 // O app iOS usa o motor do FinAI Web (web/src/domain) e os comandos que mudam dados
-// (web/src/data: draft, commands, demo) sem cópia: o Metro passa a observar essas pastas, e os
+// (web/src/data: draft, commands, demo) e o intérprete local de frases (web/src/agent/interpret.ts) sem cópia: o Metro passa a observar essas pastas, e os
 // pacotes que elas importam (fflate) são resolvidos pelo node_modules daqui, porque no build da
 // nuvem o web/node_modules não existe. O web/src/data/store.ts (IndexedDB) nunca é importado aqui.
 const path = require('path')
 const { getDefaultConfig } = require('expo/metro-config')
 
 const projectRoot = __dirname
-const shared = ['../web/src/domain', '../web/src/data'].map((p) => path.resolve(projectRoot, p))
+const shared = ['../web/src/domain', '../web/src/data', '../web/src/agent'].map((p) => path.resolve(projectRoot, p))
 
 const config = getDefaultConfig(projectRoot)
 config.watchFolders = [...(config.watchFolders ?? []), ...shared]

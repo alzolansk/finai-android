@@ -17,6 +17,9 @@
       ],
       "@data/*": [
         "../web/src/data/*"
+      ],
+      "@agent/*": [
+        "../web/src/agent/*"
       ]
     }
   },

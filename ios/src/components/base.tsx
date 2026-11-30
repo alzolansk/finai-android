@@ -146,9 +146,11 @@ export function ProgressTrack({ progress, color }: { progress: number; color?: s
 
 export type RowState = 'plain' | 'pending' | 'paid' | 'received' | 'late'
 
-export function MoneyRow({ title, subtitle, cents, transfer, dateMark, category, state = 'plain', onPress }: {
+export function MoneyRow({ title, subtitle, cents, transfer, dateMark, category, state = 'plain', badges, onPress }: {
   title: string
   subtitle?: string
+  /** Selos pequenos embaixo do subtítulo ("Importado", "Repetição"). */
+  badges?: string[]
   cents: number
   transfer?: boolean
   dateMark?: { day: string; weekday: string }
@@ -174,6 +176,7 @@ export function MoneyRow({ title, subtitle, cents, transfer, dateMark, category,
       <View style={styles.rowText}>
         <Txt t="titleSmall">{title}</Txt>
         {subtitle ? <Txt t="small" color={state === 'late' ? 'error' : 'textMuted'}>{subtitle}</Txt> : null}
+        {badges?.length ? <View style={styles.badges}>{badges.map((b) => <Badge key={b} label={b} />)}</View> : null}
       </View>
       <Txt t="bodyStrong" financial color={income ? 'income' : 'textPrimary'} style={styles.rowAmount}>
         {amount}
@@ -183,7 +186,7 @@ export function MoneyRow({ title, subtitle, cents, transfer, dateMark, category,
   )
   return onPress ? (
     <MotionPressable accessibilityRole="button"
-      accessibilityLabel={[title, subtitle, valuesHidden ? 'valor oculto' : amount].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, subtitle, ...(badges ?? []), valuesHidden ? 'valor oculto' : amount].filter(Boolean).join(', ')}
       onPress={onPress} style={styles.row}>{contents}</MotionPressable>
   ) : <View style={styles.row}>{contents}</View>
 }
@@ -249,6 +252,7 @@ const styles = StyleSheet.create({
   rowAmount: { flexShrink: 1, maxWidth: '43%', textAlign: 'right' },
   mono: { width: 36, height: 36, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
   badge: { borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5, alignSelf: 'flex-start' },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 },
   state: { alignItems: 'flex-start', gap: 8 },
   skeleton: { flex: 1, padding: space.screen, paddingTop: 90, gap: space.section },
   skeletonLine: { height: 14, borderRadius: radius.sm },
