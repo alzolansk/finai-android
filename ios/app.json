@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "FinAI",
+    "slug": "finai-ios",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "finai",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.finai.app.ios",
+      "supportsTablet": false,
+      "infoPlist": {
+        "CFBundleDisplayName": "FinAI",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.finai.app.ios"
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FAFAFA",
+          "dark": {
+            "backgroundColor": "#0E0E10"
+          },
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 76
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}
