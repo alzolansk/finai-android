@@ -30,9 +30,11 @@ export default function Inicio() {
       {f.free ? <FreeCard free={f.free} /> : <EmptyState text="Livre até o salário" detail="Cadastre uma renda recorrente para calcular o livre." />}
 
       {demo ? (
-        <Panel style={{ gap: 10 }}>
-          <Txt t="titleSmall">Evolução do saldo</Txt>
-          <Txt t="small" color="textSecondary">Gráfico de exemplo</Txt>
+        <Panel style={{ gap: 6 }}>
+          <View style={styles.line}>
+            <Txt t="titleSmall" style={{ flex: 1 }}>Evolução do saldo</Txt>
+            <Txt t="small" color="textSecondary">Exemplo</Txt>
+          </View>
           <PreviewChart />
         </Panel>
       ) : null}
@@ -88,6 +90,8 @@ function FreeCard({ free }: { free: FreeToSpend }) {
   const [details, setDetails] = useState(false)
   const { colors, valuesHidden } = useTheme()
   const shortfall = free.shortfall
+  const amount = shortfall?.cents ?? free.freeCents
+  const heading = shortfall ? `Falta prevista em ${dm(shortfall.date)}` : `Livre para gastar até ${dayMonthLong(free.windowEnd)}`
   const lowest = Math.max(0, free.lowest.cents)
   const parts = [
     { label: 'Livre', cents: free.freeCents, color: colors.iris },
@@ -95,15 +99,17 @@ function FreeCard({ free }: { free: FreeToSpend }) {
     { label: 'Contas até a renda', cents: Math.max(0, free.accountCents - free.lowest.cents), color: colors.borderSubtle },
   ]
   return (
-    <Panel style={{ gap: 14 }}>
-      <MotionPressable accessible={false} onPress={() => setDetails(!details)} style={{ gap: 3 }}>
+    <Panel style={{ gap: 9 }}>
+      <MotionPressable accessibilityRole="button" aria-expanded={details}
+        accessibilityLabel={`${heading}. ${valuesHidden ? 'Valor oculto' : brl(amount)}. Ver a conta do livre`}
+        onPress={() => setDetails(!details)} style={{ gap: 2 }}>
         <View style={styles.line}>
           <Txt t="support" color={shortfall ? 'error' : 'textSecondary'} style={{ flex: 1 }}>
-            {shortfall ? `Falta prevista em ${dm(shortfall.date)}` : `Livre para gastar até ${dayMonthLong(free.windowEnd)}`}
+            {heading}
           </Txt>
-          <Icon name={icons.down} size={14} color={colors.iris} />
+          <Icon name={details ? icons.up : icons.down} size={14} color={colors.iris} />
         </View>
-        <HeroAmount cents={shortfall?.cents ?? free.freeCents} color={shortfall ? 'error' : 'textPrimary'} />
+        <HeroAmount cents={amount} color={shortfall ? 'error' : 'textPrimary'} />
       </MotionPressable>
       <Txt t="small" color="textSecondary" financial={!shortfall}>
         {shortfall ? 'O saldo previsto fica negativo antes da próxima renda.' : `≈ ${brl(free.perDayCents)} por dia · ${count(free.days, 'dia', 'dias')} até a renda`}
@@ -115,10 +121,6 @@ function FreeCard({ free }: { free: FreeToSpend }) {
           ))}
         </View>
       ) : null}
-      <MotionPressable accessibilityRole="button" accessibilityState={{ expanded: details }}
-        onPress={() => setDetails(!details)} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}>
-        <Txt t="button" color="iris">{details ? 'Recolher a conta do livre' : 'Ver a conta do livre'}</Txt>
-      </MotionPressable>
       {details ? (
         <View style={{ gap: 10 }}>
           <Divider />

@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { View, useWindowDimensions } from 'react-native'
 
-import { dmy, ymLong, ymOf } from '@domain/civil'
+import { dmy, weekday, ymLong, ymOf } from '@domain/civil'
 import { brl, count } from '@domain/money'
 
 import { Divider, EmptyState, IconButton, icons, MoneyRow, Panel, ProgressTrack, SectionHeader, Txt } from '@/components/base'
@@ -61,18 +61,27 @@ function Flow({ finance }: { finance: Finance }) {
 }
 
 const EXAMPLE_DAYS = [1, 2, 3, 4, 10, 15, 18, 28]
+const DECEMBER_START = weekday('2026-12-01')
+const WEEKDAY_INITIALS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
 
 function FlowPreview() {
   const c = useColors()
-  const { fontScale } = useWindowDimensions()
+  const { width, fontScale } = useWindowDimensions()
   const [selected, setSelected] = useState(3)
+  const compact = width < 370 || fontScale >= 1.45
   return (
     <>
-      <Panel style={{ gap: 10 }}>
-        <Txt t="titleSmall">Dezembro</Txt>
-        <Txt t="small" color="textSecondary">Calendário de exemplo</Txt>
-        {fontScale < 1.45 ? (
+      <Panel style={{ gap: 6 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <Txt t="titleSmall" style={{ flex: 1 }}>Dezembro</Txt>
+          <Txt t="small" color="textSecondary">Exemplo</Txt>
+        </View>
+        {!compact ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {WEEKDAY_INITIALS.map((letter, index) => (
+              <Txt key={index} t="small" color="textMuted" style={{ width: '14.28%', textAlign: 'center' }}>{letter}</Txt>
+            ))}
+            {Array.from({ length: DECEMBER_START }, (_, index) => <View key={`blank-${index}`} style={{ width: '14.28%' }} />)}
             {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
               <MotionPressable key={day} accessibilityRole="button" accessibilityLabel={`${day} de dezembro`}
                 accessibilityState={{ selected: day === selected }} feedback="selection" onPress={() => setSelected(day)}
@@ -83,14 +92,19 @@ function FlowPreview() {
               </MotionPressable>
             ))}
           </View>
-        ) : null}
+        ) : (
+          <Choices label="Dias com movimentos de exemplo" options={EXAMPLE_DAYS.map(String)}
+            selected={String(selected)} onChange={(day) => setSelected(Number(day))} />
+        )}
         <Txt t="support" color="textSecondary">{selected} de dezembro</Txt>
         {selected === 3 ? <MoneyRow title="Fatura Cartão Lume" subtitle="Conta a pagar" cents={-148632} /> :
           <Txt t="small" color="textSecondary">{EXAMPLE_DAYS.includes(selected) ? 'Movimento previsto' : 'Nenhum movimento previsto'}</Txt>}
       </Panel>
-      <Panel style={{ gap: 10 }}>
-        <Txt t="titleSmall">Projeção do saldo</Txt>
-        <Txt t="small" color="textSecondary">Gráfico de exemplo</Txt>
+      <Panel style={{ gap: 6 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <Txt t="titleSmall" style={{ flex: 1 }}>Projeção do saldo</Txt>
+          <Txt t="small" color="textSecondary">Exemplo</Txt>
+        </View>
         <PreviewChart projection />
       </Panel>
     </>

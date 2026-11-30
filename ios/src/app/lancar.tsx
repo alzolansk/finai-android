@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { View } from 'react-native'
+import { Keyboard, View } from 'react-native'
 
 import { CATEGORIAS } from '@domain/types'
 
 import { applyAmountKey } from '@/components/amount-entry'
 import { AmountKeys } from '@/components/amount-keys'
-import { Button, HeroAmount, Panel, Txt } from '@/components/base'
+import { Button, HeroAmount, Panel, TextAction, Txt } from '@/components/base'
 import { Choices } from '@/components/controls'
 import { Field } from '@/components/form'
 import { Sheet } from '@/components/sheet'
@@ -27,17 +27,28 @@ export default function Lancar() {
   const [date, setDate] = useState<(typeof DATES)[number]>('Hoje')
   const [repeat, setRepeat] = useState<(typeof REPEAT)[number]>('Uma vez')
   const [description, setDescription] = useState('')
+  const [editAmount, setEditAmount] = useState(true)
+  const [descriptionFocused, setDescriptionFocused] = useState(false)
 
   return (
-    <Sheet title="Novo lançamento" size="large">
+    <Sheet title="Novo lançamento" size="large" keyboardFocused={descriptionFocused}>
       <Choices label="Tipo" options={KINDS} selected={kind} onChange={setKind} segmented />
-      <Panel style={{ alignItems: 'center', gap: 4 }}>
-        <Txt t="label" color="textSecondary">VALOR</Txt>
-        <HeroAmount cents={cents} />
+      <Panel style={{ gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Txt t="label" color="textSecondary">VALOR</Txt>
+            <HeroAmount cents={cents} />
+          </View>
+          <TextAction label={editAmount ? 'Concluir valor' : 'Editar valor'} onPress={() => {
+            Keyboard.dismiss()
+            setEditAmount(!editAmount)
+          }} />
+        </View>
+        {editAmount ? <AmountKeys onKey={(key) => setCents((value) => applyAmountKey(value, key))} /> : null}
       </Panel>
-      <AmountKeys onKey={(key) => setCents((value) => applyAmountKey(value, key))} />
-      <Panel style={{ gap: 16 }}>
-        <Field label="Descrição" value={description} onChangeText={setDescription} placeholder="Ex.: Uber" />
+      <Panel style={{ gap: 10 }}>
+        <Field label="Descrição" value={description} onChangeText={setDescription} placeholder="Ex.: Uber"
+          returnKeyType="done" onFocus={() => setDescriptionFocused(true)} onBlur={() => setDescriptionFocused(false)} />
         {kind === 'Saída' ? (
           <View style={{ gap: 6 }}>
             <Txt t="smallStrong">Categoria</Txt>

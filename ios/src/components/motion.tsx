@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics'
 import { Platform, Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 
 import { useTheme } from '@/theme/theme'
 
@@ -25,8 +25,8 @@ export function MotionPressable({ style, feedback = 'light', onPress, onPressIn,
   const { reducedMotion } = useTheme()
   const pressed = useSharedValue(false)
   const animated = useAnimatedStyle(() => reducedMotion
-    ? { opacity: withTiming(pressed.value ? 0.66 : 1, { duration: 120 }), transform: [{ scale: 1 }] }
-    : { opacity: 1, transform: [{ scale: withSpring(pressed.value ? 0.93 : 1, { duration: 220 }) }] })
+    ? { opacity: withTiming(pressed.value ? 0.66 : 1, { duration: 120, reduceMotion: ReduceMotion.Never }), transform: [{ scale: 1 }] }
+    : { opacity: 1, transform: [{ scale: withSpring(pressed.value ? 0.97 : 1, { duration: 210, dampingRatio: 0.88 }) }] })
 
   return (
     <AnimatedPressable

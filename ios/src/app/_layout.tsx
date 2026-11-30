@@ -3,6 +3,7 @@ import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { View } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 
 import { ErrorState, LoadingState } from '@/components/base'
 import { Welcome } from '@/components/welcome'
@@ -16,7 +17,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {})
 
 export default function RootLayout() {
   useEffect(() => { void useApp.getState().boot() }, [])
-  return <FinaiThemeProvider><Gate /></FinaiThemeProvider>
+  return <GestureHandlerRootView style={{ flex: 1 }}><FinaiThemeProvider><Gate /></FinaiThemeProvider></GestureHandlerRootView>
 }
 
 function Gate() {

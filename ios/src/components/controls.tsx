@@ -11,7 +11,7 @@ export function Choices<T extends string>({ label, options, selected, onChange, 
   const c = useColors()
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[
-      styles.group, segmented && { backgroundColor: c.surfaceMuted, borderRadius: radius.md, padding: 4, gap: 4 },
+      styles.group, segmented && { backgroundColor: c.surfaceMuted, borderRadius: radius.md, padding: 3, gap: 3 },
     ]}>
       {options.map((option) => {
         const active = option === selected
@@ -31,5 +31,5 @@ export function Choices<T extends string>({ label, options, selected, onChange, 
 
 const styles = StyleSheet.create({
   group: { flexDirection: 'row', flexWrap: 'wrap', gap: space.chip },
-  chip: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
+  chip: { minHeight: 44, paddingHorizontal: 9, paddingVertical: 5, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
 })

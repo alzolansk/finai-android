@@ -19,7 +19,7 @@ export function AmountKeys({ onKey }: { onKey: (key: AmountKey) => void }) {
             <MotionPressable key={key} accessibilityRole="button" accessibilityLabel={key === 'erase' ? 'Apagar dígito' : key}
               feedback="key" disabled={valuesHidden} onPress={() => onKey(key)}
               style={[styles.key, { backgroundColor: c.surfaceMuted, opacity: valuesHidden ? 0.45 : 1 }]}>
-              {key === 'erase' ? <Icon name={icons.erase} size={23} color={c.textPrimary} /> : <Txt t="subtitle">{key}</Txt>}
+              {key === 'erase' ? <Icon name={icons.erase} size={20} color={c.textPrimary} /> : <Txt t="subtitle">{key}</Txt>}
             </MotionPressable>
           ))}
         </View>
@@ -30,5 +30,5 @@ export function AmountKeys({ onKey }: { onKey: (key: AmountKey) => void }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space.chip },
-  key: { flex: 1, minHeight: 48, padding: 7, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
+  key: { flex: 1, minHeight: 44, padding: 5, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
 })

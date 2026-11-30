@@ -72,5 +72,5 @@ export default function Perfil() {
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 48, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  row: { minHeight: 44, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 10 },
 })

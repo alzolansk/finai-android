@@ -1,50 +1,70 @@
 import { router } from 'expo-router'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { BackHandler, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { BackHandler, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { scheduleOnRN } from 'react-native-worklets'
 
 import { IconButton, icons, Txt } from '@/components/base'
+import { sheetDragResult } from '@/components/gesture-targets'
 import { GlassSurface } from '@/components/glass'
 import { useTheme } from '@/theme/theme'
 import { radius, space } from '@/theme/type'
 
-function leaveSheet() {
-  if (router.canGoBack()) router.back()
-  else router.replace('/')
-}
+const EXIT_MS = 200
+const ENTER_OFFSET = 16
+const settle = { mass: 0.72, damping: 25, stiffness: 360, overshootClamping: true }
 
-export function Sheet({ title, size, children }: { title: string; size: 'medium' | 'large'; children: ReactNode }) {
+export function Sheet({ title, size, children, keyboardFocused = false }: {
+  title: string
+  size: 'medium' | 'large'
+  children: ReactNode
+  keyboardFocused?: boolean
+}) {
   const { colors, reducedMotion } = useTheme()
   const { height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const [expanded, setExpanded] = useState(size === 'large')
-  const dismissed = useSharedValue(false)
-  const offset = useSharedValue(height)
+  const [exitDuration, setExitDuration] = useState<number | null>(null)
+  const closing = useSharedValue(false)
+  const offset = useSharedValue(reducedMotion ? 0 : ENTER_OFFSET)
+  const dragStart = useSharedValue(0)
   const visible = useSharedValue(0)
   const large = Math.max(0, height - insets.top - 12)
-  const medium = Math.min(large, Math.max(380, Math.round(height * 0.56)))
+  const medium = Math.min(large, Math.max(340, Math.round(height * 0.54)))
   const sheetHeight = useSharedValue(size === 'large' ? large : medium)
 
   useEffect(() => {
-    if (dismissed.get()) return
-    visible.set(withTiming(1, { duration: reducedMotion ? 160 : 280 }))
-    offset.set(reducedMotion ? 0 : withSpring(0, { duration: 480, dampingRatio: 0.87 }))
-  }, [dismissed, offset, reducedMotion, visible])
+    if (exitDuration !== null) return
+    visible.set(withTiming(1, { duration: reducedMotion ? 150 : 230, reduceMotion: ReduceMotion.Never }))
+    offset.set(reducedMotion ? 0 : withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) }))
+  }, [exitDuration, offset, reducedMotion, visible])
   useEffect(() => {
     const target = expanded ? large : medium
-    sheetHeight.set(reducedMotion ? target : withTiming(target, { duration: 220 }))
+    sheetHeight.set(reducedMotion ? target : withSpring(target, settle))
   }, [expanded, large, medium, reducedMotion, sheetHeight])
+  useEffect(() => {
+    if (exitDuration === null) return
+    // A navegação também termina se o sistema interromper a animação.
+    const timer = setTimeout(() => {
+      if (router.canGoBack()) router.back()
+      else router.replace('/')
+    }, exitDuration)
+    return () => clearTimeout(timer)
+  }, [exitDuration])
 
   const close = useCallback(() => {
-    if (dismissed.get()) return
-    dismissed.set(true)
-    visible.set(withTiming(0, { duration: 180 }, (finished) => {
-      if (finished) scheduleOnRN(leaveSheet)
-    }))
-    if (!reducedMotion) offset.set(withTiming(height, { duration: 200 }))
-  }, [dismissed, height, offset, reducedMotion, visible])
+    if (closing.get()) return
+    Keyboard.dismiss()
+    const duration = reducedMotion ? 130 : EXIT_MS
+    closing.set(true)
+    visible.set(withTiming(0, { duration, reduceMotion: ReduceMotion.Never }))
+    if (!reducedMotion) {
+      offset.set(withTiming(Math.max(offset.get(), ENTER_OFFSET) + 42, { duration, easing: Easing.in(Easing.cubic) }))
+    }
+    setExitDuration(duration)
+  }, [closing, offset, reducedMotion, visible])
 
   useEffect(() => {
     if (Platform.OS === 'android') {
@@ -55,32 +75,41 @@ export function Sheet({ title, size, children }: { title: string; size: 'medium'
       return () => subscription.remove()
     }
     if (Platform.OS !== 'web' || typeof window === 'undefined') return
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') close() }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (keyboardFocused) Keyboard.dismiss()
+      else close()
+    }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [close])
+  }, [close, keyboardFocused])
 
-  const drag = PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-    onPanResponderMove: (_, gesture) => {
-      if (!reducedMotion && !dismissed.get()) offset.set(Math.max(0, gesture.dy))
-    },
-    onPanResponderRelease: (_, gesture) => {
-      if (gesture.dy > 82 || (gesture.dy > 24 && gesture.vy > 0.65)) { close(); return }
-      if (gesture.dy < -36 && size === 'medium') setExpanded(true)
-      offset.set(withSpring(0, { duration: 210 }))
-    },
-    onPanResponderTerminate: () => { offset.set(withSpring(0, { duration: 210 })) },
-  })
+  const drag = useMemo(() => Gesture.Pan()
+    .activeOffsetY([-8, 8])
+    .failOffsetX([-28, 28])
+    .maxPointers(1)
+    .onStart(() => { dragStart.set(offset.value) })
+    .onUpdate(({ translationY }) => {
+      if (!reducedMotion && !closing.value) offset.set(Math.max(0, dragStart.value + translationY))
+    })
+    .onEnd(({ translationY, velocityY }, success) => {
+      if (closing.value) return
+      const result = sheetDragResult(translationY, velocityY, size === 'medium', !success)
+      if (result === 'dismiss') scheduleOnRN(close)
+      else {
+        if (result === 'expand') scheduleOnRN(setExpanded, true)
+        offset.set(reducedMotion ? 0 : withSpring(0, settle))
+      }
+    }), [close, closing, dragStart, offset, reducedMotion, size])
   const backdropStyle = useAnimatedStyle(() => ({ opacity: visible.value }))
   const containerStyle = useAnimatedStyle(() => ({
     height: sheetHeight.value,
     transform: [{ translateY: reducedMotion ? 0 : offset.value }],
-    opacity: reducedMotion ? Math.max(0.01, visible.value) : 1,
+    opacity: Math.max(0.01, visible.value),
   }))
 
   return (
-    <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={styles.frame}>
       <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
         <Pressable accessible={false} aria-hidden tabIndex={-1} onPress={close}
           style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
@@ -88,24 +117,27 @@ export function Sheet({ title, size, children }: { title: string; size: 'medium'
       <Animated.View role="dialog" aria-modal accessibilityViewIsModal onAccessibilityEscape={close}
         style={[styles.container, containerStyle]}>
         <GlassSurface strong corner={radius.sheet} style={styles.glass}>
-          <View {...drag.panHandlers}>
-            <Pressable accessibilityRole="button"
-              accessibilityLabel={size === 'large' ? 'Fechar folha' : expanded ? 'Reduzir folha' : 'Expandir folha'}
-              onPress={size === 'large' ? close : () => setExpanded(!expanded)} style={styles.handleTarget}>
-              <View style={[styles.handle, { backgroundColor: colors.textMuted }]} />
-            </Pressable>
-            <View style={styles.header}>
-              <IconButton label="Fechar" icon={icons.close} onPress={close} />
+          <GestureDetector gesture={drag} touchAction="none">
+            <View collapsable={false} style={styles.header}>
+              <View accessible={false} pointerEvents="none" style={[styles.handle, { backgroundColor: colors.textMuted }]} />
               <Txt t="subtitle" style={{ flex: 1 }} accessibilityRole="header">{title}</Txt>
+              {keyboardFocused ? <IconButton label="Ocultar teclado" icon={icons.keyboardDown} onPress={Keyboard.dismiss} /> : null}
+              {size === 'medium' ? (
+                <IconButton label={expanded ? 'Reduzir folha' : 'Expandir folha'}
+                  icon={expanded ? icons.down : icons.up} onPress={() => setExpanded(!expanded)} />
+              ) : null}
+              <IconButton label="Fechar" icon={icons.close} onPress={close} />
             </View>
-          </View>
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ padding: space.screen, paddingBottom: Math.max(insets.bottom, 16) + 16, gap: 18 }}>
+          </GestureDetector>
+          <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} automaticallyAdjustKeyboardInsets
+            contentInsetAdjustmentBehavior="never"
+            contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 12) + 12, gap: space.gap }}>
             {children}
           </ScrollView>
         </GlassSurface>
       </Animated.View>
-    </KeyboardAvoidingView>
+    </View>
   )
 }
 
@@ -113,7 +145,6 @@ const styles = StyleSheet.create({
   frame: { flex: 1, justifyContent: 'flex-end' },
   container: { width: '100%', maxWidth: 600, alignSelf: 'center', overflow: 'hidden', borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
   glass: { flex: 1, marginBottom: -radius.sheet, paddingBottom: radius.sheet },
-  handleTarget: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  handle: { width: 36, height: 4, borderRadius: radius.pill, opacity: 0.55 },
-  header: { paddingHorizontal: space.screen, flexDirection: 'row', alignItems: 'center', gap: space.row },
+  handle: { position: 'absolute', top: 6, left: '50%', marginLeft: -17, width: 34, height: 4, borderRadius: radius.pill, opacity: 0.55 },
+  header: { paddingHorizontal: space.screen, paddingTop: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
 })

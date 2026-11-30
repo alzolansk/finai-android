@@ -15,7 +15,7 @@ export function PreviewChart({ projection = false }: { projection?: boolean }) {
     <View accessible accessibilityRole="image" accessibilityLabel={projection
       ? 'Exemplo de projeção em degraus. O saldo sobe nos dias de entrada. A linha pontilhada indica a margem de segurança.'
       : 'Exemplo de evolução do saldo. O ponto indica hoje e a linha tracejada indica a previsão.'}>
-      <Svg width="100%" height={112} viewBox="0 0 310 112" preserveAspectRatio="none" aria-hidden>
+      <Svg width="100%" height={94} viewBox="0 0 310 112" preserveAspectRatio="none" aria-hidden>
         {[22, 55, 89].map((y) => <Line key={y} x1={0} y1={y} x2={310} y2={y} stroke={colors.borderHairline} />)}
         {projection ? (
           <>

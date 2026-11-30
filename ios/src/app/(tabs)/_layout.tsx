@@ -3,7 +3,7 @@ import { TabList, TabSlot, TabTrigger, Tabs } from 'expo-router/ui'
 import { View } from 'react-native'
 
 import { icons } from '@/components/base'
-import { NavShell, NavTab } from '@/components/chrome'
+import { NavShell, NavTab } from '@/components/navigation'
 import { UndoBar } from '@/components/undo'
 
 const routes = [
@@ -23,9 +23,9 @@ export default function TabsLayout() {
         <TabSlot style={{ flex: 1 }} />
         <TabList asChild>
           <NavShell routes={routes}>
-            {routes.map(({ name, path, label, icon }) => (
+            {routes.map(({ name, path, label, icon }, index) => (
               <TabTrigger key={name} name={name} href={path} asChild>
-                <NavTab label={label} icon={icon} />
+                <NavTab label={label} icon={icon} index={index} />
               </TabTrigger>
             ))}
           </NavShell>

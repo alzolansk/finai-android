@@ -3,28 +3,23 @@
  * do Android de 08/11, em que reformatar o valor reiniciava o teclado); o número é lido na hora
  * de salvar (`parseMoney`).
  */
-import { StyleSheet, TextInput, View, type KeyboardTypeOptions } from 'react-native'
+import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native'
 
 import { Txt } from '@/components/base'
 import { useColors } from '@/theme/theme'
 import { maxFontSizeMultiplier, radius, type } from '@/theme/type'
 
-export function Field({ label, value, onChangeText, placeholder, hint, keyboardType, maxLength }: {
-  label: string; value: string; onChangeText: (v: string) => void; placeholder?: string; hint?: string
-  keyboardType?: KeyboardTypeOptions; maxLength?: number
-}) {
+export function Field({ label, hint, ...props }: {
+  label: string; hint?: string
+} & Pick<TextInputProps, 'value' | 'onChangeText' | 'placeholder' | 'keyboardType' | 'maxLength' | 'onFocus' | 'onBlur' | 'returnKeyType'>) {
   const c = useColors()
   return (
     <View style={{ gap: 6 }}>
       <Txt t="smallStrong" color="textSecondary">{label}</Txt>
       <TextInput
+        {...props}
         accessibilityLabel={label}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
         placeholderTextColor={c.textDisabled}
-        keyboardType={keyboardType}
-        maxLength={maxLength}
         maxFontSizeMultiplier={maxFontSizeMultiplier}
         autoCorrect={false}
         style={[type.body, styles.input, { backgroundColor: c.surfaceMuted, color: c.textPrimary }]}
@@ -47,6 +42,6 @@ export function Notice({ text, tone = 'bad' }: { text: string; tone?: 'bad' | 'w
 }
 
 const styles = StyleSheet.create({
-  input: { minHeight: 48, borderRadius: radius.sm, paddingHorizontal: 14, paddingVertical: 10 },
+  input: { minHeight: 44, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 8 },
   notice: { borderRadius: radius.md, padding: 12 },
 })

@@ -7,9 +7,9 @@ import { dmy } from '@domain/civil'
 import { TIPO } from '@domain/types'
 
 import { Divider, EmptyState, IconButton, icons, MoneyRow, Txt } from '@/components/base'
-import { NAV_BAR_HEIGHT, NAV_BOTTOM_GAP } from '@/components/chrome'
 import { Choices } from '@/components/controls'
 import { GlassInput } from '@/components/glass-input'
+import { NAV_BAR_HEIGHT, NAV_BOTTOM_GAP } from '@/components/navigation'
 import { transactionRow } from '@/components/transactions'
 import { useApp } from '@/state/app'
 import { useColors } from '@/theme/theme'
@@ -38,14 +38,14 @@ export default function Transacoes() {
 
   return (
     <SectionList sections={sections} keyExtractor={(item) => String(item.id)} stickySectionHeadersEnabled={false}
-      keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: c.background }}
+      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{ flex: 1, backgroundColor: c.background }}
       contentContainerStyle={{
         width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: space.screen,
-        paddingTop: insets.top + 12, paddingBottom: insets.bottom + NAV_BAR_HEIGHT + NAV_BOTTOM_GAP + 24,
+        paddingTop: insets.top + 8, paddingBottom: insets.bottom + NAV_BAR_HEIGHT + NAV_BOTTOM_GAP + 18,
       }}
       ListHeaderComponent={
-        <View style={{ gap: 14, marginBottom: 16 }}>
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <View style={{ gap: 8, marginBottom: 6 }}>
+          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             <Txt t="headline" accessibilityRole="header" style={{ flexGrow: 1, flexShrink: 1 }}>Transações</Txt>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <IconButton label="Importar" icon={icons.import} onPress={() => router.push('/importar')} />
@@ -63,7 +63,7 @@ export default function Transacoes() {
         <EmptyState text="Nenhuma transação encontrada" action="Limpar busca" onAction={() => { setQuery(''); setType('Tudo') }} />
       )}
       renderSectionHeader={({ section }) => (
-        <Txt t="smallStrong" color="textSecondary" accessibilityRole="header" style={{ marginTop: 15, marginBottom: 6 }}>
+        <Txt t="smallStrong" color="textSecondary" accessibilityRole="header" style={{ marginTop: 11, marginBottom: 4 }}>
           {dmy(section.title)}
         </Txt>
       )}

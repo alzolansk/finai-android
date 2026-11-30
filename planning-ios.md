@@ -16,7 +16,7 @@ seção 4 diz o que fazemos no lugar.
 | 0 · Fundação | feita (29/11); falta conferir no iPhone |
 | 1 · Primeiro app instalado | não começada (depende de você instalar o `.ipa`) |
 | 2 · Dados locais e migração do Android | feita (29/11); conferida no Node e no navegador, falta no iPhone |
-| 3 · Sistema visual Liquid Glass e navegação | implementada (29/11), conferida no navegador a 390 px em claro e escuro; aceite no iPhone pendente |
+| 3 · Sistema visual Liquid Glass e navegação | implementada (29/11). Revisão de 30/11 implementada e conferida no navegador. Novo aceite no iPhone pendente |
 | 4 – 14 | não começadas; decisões do design respondidas (seção 5) |
 
 ## 1. Decisões (não reabra sem pedir)
@@ -157,7 +157,7 @@ web/src/data/             comandos (as únicas funções que mudam dados) e o Dr
 | "Livre para gastar até sex, 4 de dezembro" (o dia do salário) | O livre vai **até a véspera** da renda (regra). O título usa a véspera ou diz "até o salário". |
 | Desfazer por 4 s | 8 s, como já está na Fase 2 (4 s é pouco para ler o aviso e tocar). |
 | Sem Caixa, sem conciliação, sem lista de desejos, sem recorrência no "Novo lançamento" | Ficam: avisos e "para confirmar" em "Para você saber" (D3); "Conferir saldo" na página da conta; lista de desejos no simulador; "Repetir" no "Novo lançamento" (o formulário do "+" continua inteiro). |
-| Barra de abas: o design desenha a própria barra de vidro com o botão contextual | A barra nativa do iOS 26 não aceita um botão de ação solto ao lado. Fazemos a barra com o vidro nativo (`expo-glass-effect`) e animação própria; o efeito de lente da Apple fica aproximado. Abaixo do iOS 26, vidro desfocado (`expo-blur`) ou sólido. |
+| Barra de abas: o design desenha a própria barra de vidro com o botão contextual | A revisão da Fase 3 usa `expo-glass-effect` na lente e ampliação dos ícones e rótulos durante o gesto, com Lançar e Simular ao lado. O vidro desfocado ou sólido continua disponível como fallback. Comparar no iPhone e trocar para a barra nativa se for necessária para reproduzir a interação. |
 
 ## 5. Decisões sobre o design (respondidas em 29/11)
 
@@ -256,6 +256,36 @@ mesmo estado; desfazer funciona.
 **Pronto quando:** as cinco abas, o botão contextual e uma folha batem com o design nos dois
 temas, no iPhone; com "Reduzir transparência" e "Reduzir movimento" ligados nada quebra.
 
+#### Revisão após uso no iPhone (30/11)
+
+- **P1 · Lente na barra.** Usar a referência do Claude e a captura de 30/11 como critérios
+  de comparação. Ao tocar e segurar ou arrastar pela barra, a lente deve acompanhar o dedo e
+  ampliar visualmente ícones e rótulos que passam sob ela, inclusive os das abas vizinhas.
+  A tela fica na aba atual durante o arraste. A seleção muda ao soltar sobre uma aba válida;
+  cancelar ou soltar fora volta à seleção anterior. Comparar a barra personalizada com a
+  Liquid Glass nativa no iPhone e trocar de implementação se necessário. Rever também a
+  presença do vidro nas superfícies flutuantes previstas na seção 4.1.
+- **P2 · Composição e escala.** Revisar as cinco abas lado a lado com o protótipo no
+  iPhone. Ajustar tamanhos padrão, respiros, alinhamento e hierarquia onde a tela ficou grande
+  ou difícil de ler. Manter Dynamic Type e as áreas de toque. O fluxo da conversa entra no
+  aceite da Fase 9.
+- **P3 · Bloqueio na folha de lançamento.** Conferir saída e entrada com o teclado de valor
+  e com o teclado do iOS aberto na descrição. Deve dar para dispensar o teclado sem fechar a
+  folha, retomar a rolagem e voltar à aba de origem pelo botão Fechar, pelo gesto para baixo
+  ou pelo toque fora. Rolar o formulário para cima não deve fazer a folha voltar ao lugar nem
+  prender a pessoa. Testar esses caminhos no iPhone mesmo na prévia, antes do formulário
+  completo da Fase 6.
+- **P4 · Fluidez do vidro.** Comparar a troca de abas, o arraste da lente e a abertura e
+  dispensa de folhas com os gestos do FinAI Android. Conferir no iPhone se o movimento
+  acompanha o toque, termina sem saltos e responde a gestos consecutivos. Preservar o
+  comportamento com Reduzir Movimento ativado.
+
+Implementação da revisão: lente com gesto dedicado, escala mais compacta nas cinco abas,
+perguntas de exemplo visíveis ao abrir o Intelligence e teclado separado do gesto da folha.
+O navegador serviu para conferir a troca de aba ao soltar, o cancelamento fora da barra e
+a dispensa dos teclados e das folhas. No iPhone ainda falta comparar a lente e a fluidez com
+as referências e testar o teclado nativo, Reduzir Transparência e Reduzir Movimento.
+
 ### Fase 4 · Contas e cartões (Carteira) — G · arquitetura
 
 Segue D1, D5 e D6.
@@ -286,6 +316,11 @@ com ritmo (porta de `GoalRhythm`); **"Para você saber"** com os avisos (porta d
 - Folha "Novo lançamento": saída, entrada, transferência; teclado de valor; categoria; conta ou
   cartão; parcelas quando é cartão; data; **Repetir** (recorrente e série); conta a pagar;
   lançamento por frase (intérprete local do web). Desfazer em toda gravação.
+- **P3 · Fluidez e parcelamento.** Comparar os percursos completos de saída e entrada com
+  o formulário do Android. Conferir no iPhone a ordem das ações e as transições entre valor,
+  detalhes e confirmação. Para compra no cartão, permitir selecionar qualquer quantidade de
+  2 a 24 parcelas, como no formulário Android, além de pagar à vista. Validar 13× e 24×,
+  incluindo prévia e confirmação.
 - Transações: busca, filtros (tipo, conta, categoria, período), totais, grupos por dia, selos
   (Importado, Repetição). Detalhe: editar, mudar categoria com a regra aprendida ("lançamentos
   parecidos passam a usar esta categoria"), duplicar, excluir ("só esta" / "esta e as próximas")
@@ -323,6 +358,12 @@ objetivos, gastos que subiram com a tabela mês contra mês e "Avisar aos 80%"),
 seus dados…", ditado pelo teclado. Cinco provedores com o modelo gratuito fixado no Android, 50 s
 por provedor, nunca troca para pago; chave no Keychain; prompt sem valores (D4). "Sei sobre você"
 e "Ver a conta" continuam.
+
+**P2 · Clareza da conversa.** Ao abrir a aba pela primeira vez ou iniciar uma conversa nova,
+a ação de escrever ou usar uma sugestão precisa estar visível. Ao enviar, a pergunta, o
+estado de cálculo, a resposta e a eventual confirmação devem ter hierarquia clara. Conferir
+esses percursos no iPhone com e sem o teclado aberto.
+
 **Pronto quando:** sem chave ele entende pedidos diretos; com uma chave real responde, propõe e
 grava só depois do sim; desfazer funciona pelo chat.
 
@@ -389,6 +430,9 @@ suportado, com o motivo.
 - Paridade: checklist tela a tela contra o Android (cada controle do inventário do
   `web/README.md` mais os do Android que o web não tem) e contra o design, cada item conferido ou
   listado como fora de escopo.
+- **P5 · Acabamento visual.** Na revisão final, reduzir o peso de texto onde ícones ajudarem
+  a reconhecer ações e dar retorno visual a interações importantes com animações discretas.
+  Manter rótulos quando necessários para entender a ação, VoiceOver e Reduzir Movimento.
 - Desempenho: abertura com 2 anos de dados, rolagem das listas, tamanho do `.ipa`.
 - Segurança e privacidade: `PRIVACY.md` com a seção do iOS, nada de dado financeiro em log,
   chaves só no Keychain.

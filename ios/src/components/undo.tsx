@@ -4,7 +4,7 @@ import Animated, { FadeIn, FadeInUp, FadeOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { TextAction, Txt } from '@/components/base'
-import { NAV_BAR_HEIGHT, NAV_BOTTOM_GAP } from '@/components/chrome'
+import { NAV_BAR_HEIGHT, NAV_BOTTOM_GAP } from '@/components/navigation'
 import { GlassSurface } from '@/components/glass'
 import { haptic } from '@/components/motion'
 import { errorMessage, useApp } from '@/state/app'
