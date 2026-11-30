@@ -49,11 +49,11 @@ export function BackupPreview({ decoded, replaces, busy, onApply, onCancel }: {
       <Notice tone="info" text="Vai para a base pessoal deste iPhone. O backup não traz chaves de IA. Nada é enviado a servidor." />
       {replaces ? (
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: ok }} onPress={() => setOk(!ok)}
-          style={[styles.check, { backgroundColor: c.amberSoftBg }]}>
-          <View style={[styles.box, { borderColor: c.amberDark, backgroundColor: ok ? c.amberDark : 'transparent' }]}>
+          style={[styles.check, { backgroundColor: c.warningSoft }]}>
+          <View style={[styles.box, { borderColor: c.warning, backgroundColor: ok ? c.warning : 'transparent' }]}>
             {ok ? <Icon name={icons.check} size={14} color={c.surface} /> : null}
           </View>
-          <Txt t="support" color="amberDark" style={{ flex: 1 }}>{replaces}</Txt>
+          <Txt t="support" color="warning" style={{ flex: 1 }}>{replaces}</Txt>
         </Pressable>
       ) : null}
       <Button primary label={busy ? 'Aplicando…' : 'Aplicar esta cópia'} disabled={!ok || busy} onPress={ok && !busy ? onApply : undefined} />

@@ -1,30 +1,37 @@
+import { useIsFocused } from 'expo-router'
 import { TabList, TabSlot, TabTrigger, Tabs } from 'expo-router/ui'
+import { View } from 'react-native'
 
 import { icons } from '@/components/base'
-import { NavShell, NavTab, PlusButton } from '@/components/chrome'
+import { NavShell, NavTab } from '@/components/chrome'
+import { UndoBar } from '@/components/undo'
 
-/** Hoje · Agenda · [+] · Gastos · Planos, na ordem do Android. */
+const routes = [
+  { name: 'index', path: '/', label: 'Início', icon: icons.home, action: 'lancar' },
+  { name: 'transacoes', path: '/transacoes', label: 'Transações', icon: icons.transactions, action: 'lancar' },
+  { name: 'planejar', path: '/planejar', label: 'Planejar', icon: icons.plan, action: 'simular' },
+  { name: 'intelligence', path: '/intelligence', label: 'Intelligence', icon: icons.sparkles },
+  { name: 'perfil', path: '/perfil', label: 'Perfil', icon: icons.profile },
+] as const
+
 export default function TabsLayout() {
+  const focused = useIsFocused()
   return (
-    <Tabs>
-      <TabSlot style={{ flex: 1 }} />
-      <TabList asChild>
-        <NavShell>
-          <TabTrigger name="index" href="/" asChild>
-            <NavTab label="Hoje" icon={icons.home} />
-          </TabTrigger>
-          <TabTrigger name="agenda" href="/agenda" asChild>
-            <NavTab label="Agenda" icon={icons.agenda} />
-          </TabTrigger>
-          <PlusButton />
-          <TabTrigger name="gastos" href="/gastos" asChild>
-            <NavTab label="Gastos" icon={icons.gastos} />
-          </TabTrigger>
-          <TabTrigger name="planos" href="/planos" asChild>
-            <NavTab label="Planos" icon={icons.planos} />
-          </TabTrigger>
-        </NavShell>
-      </TabList>
-    </Tabs>
+    <View style={{ flex: 1 }} aria-hidden={!focused} accessibilityElementsHidden={!focused}
+      importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'}>
+      <Tabs>
+        <TabSlot style={{ flex: 1 }} />
+        <TabList asChild>
+          <NavShell routes={routes}>
+            {routes.map(({ name, path, label, icon }) => (
+              <TabTrigger key={name} name={name} href={path} asChild>
+                <NavTab label={label} icon={icon} />
+              </TabTrigger>
+            ))}
+          </NavShell>
+        </TabList>
+        <UndoBar />
+      </Tabs>
+    </View>
   )
 }

@@ -4,12 +4,17 @@
     "slug": "finai-ios",
     "version": "0.1.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/finai-icon-default.png",
     "scheme": "finai",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.finai.app.ios",
       "supportsTablet": false,
+      "icon": {
+        "light": "./assets/images/finai-icon-default.png",
+        "dark": "./assets/images/finai-icon-dark.png",
+        "tinted": "./assets/images/finai-icon-tinted.png"
+      },
       "infoPlist": {
         "CFBundleDisplayName": "FinAI",
         "ITSAppUsesNonExemptEncryption": false
@@ -27,9 +32,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FAFAFA",
+          "backgroundColor": "#F2F2F5",
           "dark": {
-            "backgroundColor": "#0E0E10"
+            "backgroundColor": "#07080B"
           },
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76

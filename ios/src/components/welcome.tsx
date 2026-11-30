@@ -3,7 +3,7 @@
  * principal, conta, margem) ou ver a demonstração, que fica num espaço separado.
  */
 import { useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { initialSetup } from '@data/commands'
@@ -12,13 +12,14 @@ import { ymAdd, ymAtDay, ymOf, type ISODate } from '@domain/civil'
 import { brl, parseMoney } from '@domain/money'
 import { DEFAULT_MARGIN_CENTS } from '@domain/types'
 
-import { Button, Panel, Txt } from '@/components/base'
+import { Button, Icon, icons, Panel, Txt, type IconName } from '@/components/base'
 import { BackupPreview } from '@/components/backup'
 import { Field, Notice } from '@/components/form'
+import { MotionPressable } from '@/components/motion'
 import { pickBackup } from '@/data/backup-files'
 import { errorMessage, useApp } from '@/state/app'
 import { useToday } from '@/state/finance'
-import { useColors } from '@/theme/theme'
+import { useColors, useTheme } from '@/theme/theme'
 import { radius, space } from '@/theme/type'
 
 type Step = 'choose' | 'setup'
@@ -67,6 +68,9 @@ export function Welcome() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.screen, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32, gap: space.gap }}>
         <View style={{ gap: 6 }}>
+          <View style={{ backgroundColor: c.irisSoft, width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, marginBottom: 10 }}>
+            <Icon name={icons.wallet} color={c.iris} size={24} />
+          </View>
           <Txt t="headline" accessibilityRole="header">{step === 'setup' ? 'Comece pela sua renda' : 'Como você quer começar?'}</Txt>
           <Txt t="support" color="textMuted">Seus dados ficam neste iPhone. Nada é enviado a um servidor.</Txt>
         </View>
@@ -77,12 +81,12 @@ export function Welcome() {
           <BackupPreview decoded={decoded} busy={busy} onApply={() => void apply()} onCancel={() => setDecoded(null)} />
         ) : (
           <View style={{ gap: 12 }}>
-            <Option title="Importar meu backup do Android" disabled={busy} onPress={() => void pick()}
+            <Option icon={icons.import} title="Importar meu backup do Android" disabled={busy} onPress={() => void pick()}
               text="O arquivo .json gerado no celular em Configurações › Privacidade e dados, salvo em Arquivos ou no iCloud Drive. Você confere uma prévia antes de aplicar." />
-            <Option title="Começar do zero" disabled={busy} onPress={() => setStep('setup')}
-              text="Renda principal, conta e margem de segurança. Dá para importar o backup depois, em Configurações." />
-            <Option title="Ver demonstração" disabled={busy} onPress={() => void demo()}
-              text="Dados fictícios num espaço separado. Não se mistura com a sua base; para sair, Configurações › Seus dados." />
+            <Option icon={icons.plus} title="Começar do zero" disabled={busy} onPress={() => setStep('setup')}
+              text="Configure sua conta, renda principal e margem de segurança." />
+            <Option icon={icons.sparkles} title="Ver demonstração" disabled={busy} onPress={() => void demo()}
+              text="Explore com dados fictícios. Para sair, abra Perfil › Seus dados." />
           </View>
         )}
       </ScrollView>
@@ -90,14 +94,18 @@ export function Welcome() {
   )
 }
 
-function Option({ title, text, onPress, disabled }: { title: string; text: string; onPress: () => void; disabled?: boolean }) {
+function Option({ icon, title, text, onPress, disabled }: { icon: IconName; title: string; text: string; onPress: () => void; disabled?: boolean }) {
   const c = useColors()
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [styles.option, { backgroundColor: c.surface, borderColor: c.borderHairline, opacity: pressed || disabled ? 0.6 : 1 }]}>
-      <Txt t="titleSmall">{title}</Txt>
-      <Txt t="support" color="textSecondary">{text}</Txt>
-    </Pressable>
+    <MotionPressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={text} disabled={disabled} onPress={onPress}
+      style={[styles.option, { backgroundColor: c.surface, borderColor: c.borderHairline }]}>
+      <Icon name={icon} color={c.iris} />
+      <View style={{ gap: 6, flex: 1 }}>
+        <Txt t="titleSmall">{title}</Txt>
+        <Txt t="support" color="textSecondary">{text}</Txt>
+      </View>
+      <Icon name={icons.chevron} color={c.iris} size={14} />
+    </MotionPressable>
   )
 }
 
@@ -109,6 +117,7 @@ export function nextDayOfMonth(today: ISODate, day: number): ISODate {
 }
 
 function Setup({ onBack }: { onBack: () => void }) {
+  const { valuesHidden } = useTheme()
   const today = useToday()
   const commit = useApp((s) => s.commit)
   const [conta, setConta] = useState('')
@@ -148,7 +157,7 @@ function Setup({ onBack }: { onBack: () => void }) {
       <Field label="Renda principal (valor)" value={renda} onChangeText={setRenda} placeholder="R$ 0,00" keyboardType="decimal-pad" />
       <Field label="Dia do mês em que ela cai" value={dia} onChangeText={setDia} placeholder="5" keyboardType="number-pad" maxLength={2}
         hint={Number(dia) > 28 ? 'Dias 29 a 31 contam como dia 28, como no Android.' : undefined} />
-      <Field label="Margem de segurança" value={margem} onChangeText={setMargem} placeholder={brl(DEFAULT_MARGIN_CENTS)}
+      <Field label="Margem de segurança" value={margem} onChangeText={setMargem} placeholder={valuesHidden ? undefined : brl(DEFAULT_MARGIN_CENTS)}
         keyboardType="decimal-pad" hint="O livre deixa esse valor de lado até a próxima renda. Em branco fica o padrão." />
       {error ? <Notice text={error} /> : null}
       <Button primary label={busy ? 'Salvando…' : 'Salvar e calcular o livre'} disabled={busy} onPress={busy ? undefined : () => void save()} />
@@ -158,5 +167,5 @@ function Setup({ onBack }: { onBack: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  option: { borderRadius: radius.panel, borderWidth: StyleSheet.hairlineWidth, padding: space.panel, gap: 6 },
+  option: { borderRadius: radius.panel, borderWidth: StyleSheet.hairlineWidth, padding: space.panel, gap: space.row, flexDirection: 'row', alignItems: 'center' },
 })

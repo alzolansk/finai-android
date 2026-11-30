@@ -45,6 +45,9 @@ Limites da conta grátis: até 3 apps instalados assim e 10 App IDs por semana.
 **Nunca troque o `bundleIdentifier` (`com.finai.app.ios`)**: com outro id o iPhone instala outro
 app, e os dados ficam no antigo.
 
+O ícone instalado é o novo monograma em íris. O iOS seleciona a variante escura ou tingida de
+acordo com a aparência da Tela de Início. A cor da variante tingida, inclusive bordô, vem do iOS.
+
 ## Verificações
 
 ```powershell
@@ -61,13 +64,12 @@ compartilhado antes de gastar um build na nuvem.
 
 | Pasta | O que tem |
 |---|---|
-| `src/app/` | Rotas (Expo Router). `(tabs)/`: Hoje · Agenda · Gastos · Planos (o "+" do meio abre `lancar`). `caixa`, `assistente`, `configuracoes`. |
-| `src/theme/` | Tokens claro/escuro do Android (`colors.ts`), escala Inter e raios (`type.ts`), tema escolhido só em Configurações (`theme.tsx`). |
-| `src/components/` | `base.tsx` (painel, botão, linha de dinheiro, selo, barra de progresso, ícone), `chrome.tsx` (cabeçalho, telas internas, barra de abas). |
+| `src/app/` | Rotas do Expo Router. Abas Início, Transações, Planejar, Intelligence e Perfil. Carteira e folhas abertas sobre a aba atual. |
+| `src/theme/` | Tokens Liquid Glass, tipografia do sistema, categorias do Android, aparência e privacidade. |
+| `src/components/` | Painéis, valores, navegação, vidro, folhas, teclado de valor e aviso Desfazer. |
 | `src/data/` | SQLite: `schema.ts` (tabelas e migrações, nunca destrutivas, versão em `PRAGMA user_version`), `store.ts` (`SqliteStore`: ler, gravar uma ação numa transação, desfazer, substituir tudo), `sqlite.ts` (o `expo-sqlite`, um arquivo por espaço), `backup-files.ts` (escolher o backup em Arquivos e exportar pela folha de compartilhar). |
 | `src/state/app.ts` | Estado (Zustand): espaço aberto (base pessoal ou demonstração), snapshot em memória relido depois de cada gravação, `commit`, `undo`, última ação para o "Desfazer". |
 | `src/state/finance.ts` | Os números das telas, calculados pelo motor compartilhado sobre o snapshot. |
-| `src/components/` | Além da base: `welcome.tsx` (primeiro uso), `backup.tsx` (prévia do backup), `data-settings.tsx` (Configurações › Seus dados), `undo.tsx` (aviso com Desfazer), `form.tsx` (campos). |
 | `../web/src/domain/` | **Motor compartilhado com o FinAI Web** (`@domain/*`): saldo, projeção, livre, séries, backup, importador. Não copie: importe. |
 | `../web/src/data/` | **Comandos compartilhados** (`@data/*`): `draft.ts` (rascunho, gravar e desfazer), `commands.ts` (as únicas funções que mudam dados), `demo.ts`. Nunca importe o `store.ts` de lá (é IndexedDB). O `metro.config.js` observa as duas pastas e resolve o `fflate` pelo `node_modules` daqui. |
 
@@ -76,9 +78,9 @@ compartilhado antes de gastar um build na nuvem.
 - **Primeiro uso:** importar o backup do Android (arquivo `.json` em Arquivos ou iCloud Drive, com
   prévia), começar do zero (conta, saldo, renda principal e o dia em que cai, margem) ou ver a
   demonstração, num banco separado (`finai-demo.db`). A escolha do espaço fica no AsyncStorage.
-- **Ponte com o Android:** Configurações › Seus dados › Exportar (folha de compartilhar) e Importar
+- **Ponte com o Android:** Perfil › Seus dados › Exportar (folha de compartilhar) e Importar
   (substitui a base pessoal; com dados nela, pede confirmação). É o mesmo formato do Android e do web.
-- **Desfazer:** aviso por 8 s depois de cada gravação e o histórico em Configurações.
+- **Desfazer:** aviso por 8 s depois de cada gravação e histórico em Perfil › Seus dados.
 - **Esquema:** uma tabela por entidade, `id` e `rev` em coluna e o registro em JSON. Campo novo no
   tipo não pede migração; passo novo entra no fim de `MIGRATIONS` em `src/data/schema.ts`.
 - **Testes:** `npm test` (Jest) roda a camada SQLite sobre o `node:sqlite` do Node 22 (o mesmo SQLite
@@ -86,7 +88,9 @@ compartilhado antes de gastar um build na nuvem.
   `web/tests/golden/` gravados, reabertos e reexportados com o mesmo livre.
 - **No navegador** o `expo-sqlite` roda em WebAssembly (só para conferir telas; um pouco mais lento).
 
-## O que ainda não tem
+## Liquid Glass (Fase 3)
 
-Lançar de verdade pelo "+" (Fase 5), Face ID, notificações, assistente e importação de fatura.
-Agenda, Gastos e Planos mostram os dados reais, mas ainda sem as ações de cada tela (Fases 3 a 8).
+O olho do Início oculta os valores nas telas. Em Perfil › Privacidade é possível ligar essa
+proteção ao abrir o app. O app segue as opções Reduzir Movimento e Reduzir Transparência do iOS.
+As folhas de lançamento e simulação são prévias, e a conversa do Intelligence usa exemplos.
+Carteira, compromissos, orçamento, metas e os lançamentos já existentes leem a base aberta.

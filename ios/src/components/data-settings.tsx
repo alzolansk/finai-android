@@ -13,12 +13,14 @@ import { BackupPreview } from '@/components/backup'
 import { Notice } from '@/components/form'
 import { pickBackup, shareBackup } from '@/data/backup-files'
 import { errorMessage, useApp } from '@/state/app'
+import { useTheme } from '@/theme/theme'
 
 function when(ms: number): string {
   return new Date(ms).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 export function DataSettings() {
+  const { valuesHidden } = useTheme()
   const space = useApp((s) => s.space)
   const snapshot = useApp((s) => s.snapshot)
   const { openSpace, restorePersonal, undo } = useApp.getState()
@@ -87,7 +89,7 @@ export function DataSettings() {
               onPress={() => void run(async () => { const d = await pickBackup(); if (d) setDecoded(d) })} />
           </Panel>
         )}
-        {msg ? <Notice text={msg.text} tone={msg.tone} /> : null}
+        {msg ? <Notice text={valuesHidden ? (msg.tone === 'bad' ? 'Não foi possível concluir a ação.' : 'Ação concluída.') : msg.text} tone={msg.tone} /> : null}
 
         <Panel style={{ paddingVertical: 4 }}>
           <View style={{ paddingVertical: 10 }}>
@@ -100,13 +102,13 @@ export function DataSettings() {
               <Divider />
               <View style={styles.row}>
                 <View style={{ flex: 1 }}>
-                  <Txt t="body" numberOfLines={2} color={a.desfeitaEm ? 'textMuted' : 'textPrimary'}>{a.resumo}</Txt>
+                  <Txt t="body" numberOfLines={2} financial color={a.desfeitaEm ? 'textMuted' : 'textPrimary'}>{a.resumo}</Txt>
                   <Txt t="small" color="textMuted">{when(a.criadoEm)}{a.desfeitaEm ? ' · desfeita' : ''}</Txt>
                 </View>
                 {a.desfeitaEm == null ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Desfazer ${a.resumo}`} disabled={busy} hitSlop={8}
+                  <Pressable accessibilityRole="button" accessibilityLabel={valuesHidden ? 'Desfazer ação' : `Desfazer ${a.resumo}`} disabled={busy} hitSlop={8}
                     onPress={() => void run(async () => { await undo(a.id); return `Desfeito: ${a.resumo}.` })}>
-                    <Txt t="smallStrong" color="emeraldDark">Desfazer</Txt>
+                    <Txt t="smallStrong" color="iris">Desfazer</Txt>
                   </Pressable>
                 ) : null}
               </View>
@@ -116,7 +118,7 @@ export function DataSettings() {
             <>
               <Divider />
               <Pressable accessibilityRole="button" onPress={() => setShowAll(!showAll)} style={{ paddingVertical: 12 }}>
-                <Txt t="smallStrong" color="emeraldDark">{showAll ? 'Mostrar menos' : `Ver todas (${acoes.length})`}</Txt>
+                <Txt t="smallStrong" color="iris">{showAll ? 'Mostrar menos' : `Ver todas (${acoes.length})`}</Txt>
               </Pressable>
             </>
           ) : null}

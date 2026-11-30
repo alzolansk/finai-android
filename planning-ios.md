@@ -4,6 +4,11 @@ Criado em 29/11/2026. Este arquivo é para o iOS o que `planning.md` e `planning
 Android: o que construir, em que ordem, e quando cada fase está pronta. Atualize o **Status** ao
 fechar cada fase.
 
+**Reorganizado em 29/11 com o design Liquid Glass** ("FinAI for iOS — Protótipo Liquid Glass",
+<https://claude.ai/artifact/3fn4yH6qxNGyBTd8Z8sFV4>). O design é a base de todas as telas daqui
+para a frente; onde ele não dá para fazer, contradiz uma regra do projeto ou está com defeito, a
+seção 4 diz o que fazemos no lugar.
+
 ## Status
 
 | Fase | Situação |
@@ -11,7 +16,8 @@ fechar cada fase.
 | 0 · Fundação | feita (29/11); falta conferir no iPhone |
 | 1 · Primeiro app instalado | não começada (depende de você instalar o `.ipa`) |
 | 2 · Dados locais e migração do Android | feita (29/11); conferida no Node e no navegador, falta no iPhone |
-| 3 – 14 | não começadas |
+| 3 · Sistema visual Liquid Glass e navegação | implementada (29/11), conferida no navegador a 390 px em claro e escuro; aceite no iPhone pendente |
+| 4 – 14 | não começadas; decisões do design respondidas (seção 5) |
 
 ## 1. Decisões (não reabra sem pedir)
 
@@ -20,32 +26,33 @@ fechar cada fase.
   público) como `.ipa` **sem assinatura**, e o **Sideloadly** assina com o Apple ID grátis na
   instalação, com renovação automática a cada 7 dias.
 - **Dia a dia no Expo Go** (SDK 58 no iPhone): o código roda direto do PC, com recarga ao salvar.
-  Não há cota no Expo Go. O `.ipa` serve para conferir o app "de verdade" e, a partir da Fase 10,
+  Não há cota no Expo Go. O `.ipa` serve para conferir o app "de verdade" e, a partir da Fase 11,
   para os módulos nativos que o Expo Go não tem.
 - **Mesmo repositório, pasta `ios/`.** Expo + React Native + TypeScript + Expo Router.
-- **Uma regra, um lugar:** o motor (`web/src/domain/`) é **compartilhado** entre web e iOS, não
-  copiado. Tudo o que for portado do Kotlin daqui para a frente entra em `web/src/domain/` com
-  cenário de paridade (`WebGoldenScenariosTest` → `web/tests/golden/`), e o web ganha de graça.
+- **Uma regra, um lugar:** o motor (`web/src/domain/`) e os comandos (`web/src/data/`) são
+  **compartilhados** entre web e iOS, não copiados. Tudo o que for portado do Kotlin, ou for regra
+  nova do design, entra em `web/src/domain/` com teste; o que existe no Android entra com cenário
+  de paridade (`WebGoldenScenariosTest` → `web/tests/golden/`).
 - **Mesmas regras do Android** (`CLAUDE.md` › "Regras que continuam valendo"): cálculo local, IA só
   escolhe ferramenta e explica, nenhuma escrita sem sim, saldo contínuo, livre = menor saldo até a
   véspera da renda − margem, recomendação não desconta do livre, avisos dispensados não voltam,
-  formulário do "+" inteiro, tema só em Configurações, nunca modelo pago.
+  formulário do "+" inteiro, tema só em Configurações (no iOS: Perfil › Aparência), nunca modelo pago.
 - **Chave de IA no Keychain** (`expo-secure-store`), digitada pelo usuário. Sem backend.
-- **Visual:** até o design com Liquid Glass chegar, o iOS copia o Android (tokens de
-  `app/.../ui/theme/`, fonte Inter, mesmas telas e textos). O redesenho é a Fase 12 e pode ser
-  adiantado no momento em que o design chegar.
+- **Visual:** a partir da Fase 3, o design Liquid Glass é a base (seção 4).
 - **Bundle id `com.finai.app.ios` fixo para sempre.** Trocar faz o reassinar instalar outro app e
   os dados ficam no antigo.
 
 ## 2. O que o iOS não permite (e o que fazemos no lugar)
 
-| Android | iOS |
+| Android ou design | iOS |
 |---|---|
 | Ler notificação/SMS do banco | Impossível. Fase 13: automação do app **Atalhos** (gatilho "Transação" da Carteira, ou mensagem recebida) que chama um App Intent do FinAI. |
 | Rotina periódica (`FinanceCheckWorker`) | Sem garantia de execução em segundo plano. Notificações **locais** agendadas sempre que o app abre ou vai para segundo plano. |
 | Push remoto | Exige conta paga. Não usamos. |
 | Backup automático numa pasta (SAF) | Cópia diária na pasta do app, visível em Arquivos › No meu iPhone › FinAI, mais "Compartilhar" para iCloud Drive. |
-| Widget, Atalhos, Watch | Código Swift compilado na nuvem (Fase 13). Cada extensão gasta um dos 10 App IDs por semana da conta grátis. Watch é incerto com conta grátis. |
+| "Backup no iCloud" do design | O contêiner do iCloud (iCloud Drive do app, CloudKit) exige conta paga. No lugar: a cópia diária acima, que também entra no **backup do iPhone no iCloud** quando ele está ligado nos Ajustes, e exportar para o iCloud Drive pela folha de compartilhar. |
+| Avisos que supõem conexão com o banco ("PIX recebido? Vi no extrato", "débito automático às 18h") | Sem Open Finance nem servidor. Só vale para o que veio de extrato importado (OFX/CSV, Fase 11) ou de lançamento previsto. |
+| Widget, Atalhos, Live Activity, Watch | Código Swift compilado na nuvem (Fase 13). Cada extensão gasta um dos 10 App IDs por semana da conta grátis. Watch é incerto com conta grátis. Live Activity só se atualiza com o app aberto (sem push). |
 
 Limites da conta grátis: app expira em 7 dias (renovação automática do Sideloadly), no máximo
 3 apps instalados assim, 10 App IDs por semana. O iPhone precisa do **Modo de Desenvolvedor**
@@ -55,17 +62,19 @@ Limites da conta grátis: app expira em 7 dias (renovação automática do Sidel
 
 ```
 ios/                      app Expo (SDK 58)
-  src/app/                rotas (Expo Router): (tabs)/ Hoje · Agenda · Gastos · Planos,
-                          caixa, assistente, configuracoes, lancar (folha), telas internas
-  src/theme/              tokens claro/escuro do Android, tipografia Inter, raios
-  src/components/         componentes base (painel, botão, linha de dinheiro, cabeçalho, barra)
-  src/data/               SQLite (expo-sqlite): tabelas, migrações, leitura do snapshot,
-                          gravação das ações numa transação (Fase 2)
+  src/app/                rotas (Expo Router). A partir da Fase 3: (tabs)/ Início · Transações ·
+                          Planejar · Intelligence · Perfil, botão contextual ao lado da barra,
+                          carteira (página), folhas: lancar, lancamento, filtros, importar,
+                          simular, pagar-fatura, transferir
+  src/theme/              tokens claro/escuro, tipografia, raios, receita do vidro
+  src/components/         componentes base, vidro, folhas, teclado de valor, gráficos
+  src/data/               SQLite (expo-sqlite): tabelas, migrações, snapshot, gravação numa
+                          transação, backup (Fase 2)
   src/state/              estado da interface (Zustand): snapshot em memória + derivados
-  src/native/             módulos Swift próprios (Fase 10 em diante)
+  src/native/             módulos Swift próprios (Fase 11 em diante)
 web/src/domain/           motor compartilhado (saldo, projeção, livre, séries, dívidas,
-                          backup, importador, consultas) — e as portas novas do Kotlin
-web/src/data/commands.ts  comandos que mudam dados; passam a ser compartilhados na Fase 2
+                          backup, importador, consultas) — portas do Kotlin e regras novas
+web/src/data/             comandos (as únicas funções que mudam dados) e o Draft, compartilhados
 .github/workflows/ios-ipa.yml   build do .ipa sem assinatura no Mac da nuvem
 ```
 
@@ -74,18 +83,130 @@ web/src/data/commands.ts  comandos que mudam dados; passam a ser compartilhados 
   gravado no SQLite numa transação, com recibo antes/depois para desfazer e `rev` para invalidar
   proposta velha.
 - **Testes:** o motor segue testado por `npm test` em `web/` (Vitest, golden do Kotlin). O iOS
-  ganha Jest (`jest-expo`) para a camada SQLite, os comandos e os componentes com lógica.
+  tem Jest para a camada SQLite, os comandos e os componentes com lógica.
 - **Build:** `workflow_dispatch` ou tag `ios-v*` → `npm ci` → `expo prebuild -p ios` →
   `pod install` → `xcodebuild` Release, `CODE_SIGNING_ALLOWED=NO` → `Payload/FinAI.app` →
   `FinAI.ipa` (artefato do Actions e anexo da release da tag).
 
-## 4. Fases
+## 4. O design Liquid Glass
+
+### 4.1 O que ele muda
+
+- **Navegação:** cinco abas numa barra de vidro flutuante, **Início · Transações · Planejar ·
+  Intelligence · Perfil**, e um botão redondo ao lado que muda com a aba (lançar em Início e
+  Transações, simular compra em Planejar). A Carteira (contas e cartões) é uma página aberta do
+  Início e do Perfil. Tudo o que grava abre numa folha (sheet) por cima da tela.
+- **Para onde vai o que existe:** Hoje → Início; Agenda → Planejar › Fluxo e "Próximos
+  compromissos" do Início; Gastos → Transações (lista) e Planejar › Orçamento; Planos →
+  Planejar › Metas; Assistente → Intelligence; Configurações → Perfil; Caixa → "Para você saber"
+  no Início (decisão D3).
+- **Visual:** dados em superfícies sólidas; vidro só no que flutua (barra, botão contextual,
+  busca, composer do Intelligence, folhas, avisos), nunca vidro sobre vidro. Marca na cor íris
+  (`#4A3FDB` claro, `#A59DFF` escuro); verde só para dinheiro que entra; saída sem cor, com o
+  sinal de menos. Fonte do sistema (SF Pro), número herói 58/700 com centavos menores, escala da
+  Apple (34, 28, 22, 17, 15, 13, 11), algarismos tabulares, Dynamic Type até AX3. Gráfico de
+  linha suave para o histórico e em degraus para o saldo futuro. Háptica e microinterações
+  definidas; "Reduzir transparência" cai para superfície sólida e "Reduzir movimento" só esmaece.
+- **Princípios:** um número por tela (o livre antes do saldo), detalhe sob demanda (tocar no
+  número abre a conta), nada grava sozinho, cálculo é local. São os mesmos do Android.
+
+### 4.2 Funções do design que o FinAI ainda não tem
+
+| Função | Fase | Observação |
+|---|---|---|
+| Ocultar valores (olho no topo, "abrir com valores ocultos", VoiceOver lê "valor oculto") | 3 | Nova, só interface. |
+| Saudação com o nome e perfil local | 10 | O nome fica no aparelho e nunca entra em prompt de IA. |
+| Contas com tipo: corrente, dinheiro, **vale-refeição** (só mercado e restaurantes, recarga dia 1), **investimento** (Reserva) | 4 | **Arquitetura** (seção 6). |
+| Cartão com **dia de fechamento**, vencimento e final do número | 4 | **Arquitetura**. Sem limite (D1). |
+| Faturas por mês: fechada, aberta e futura prevista; parcelas por cartão | 4 | A fatura futura prevista é nova (parcelas e assinaturas já lançadas). |
+| Compra no cartão cai na fatura certa pela **data de fechamento** | 4 | Hoje quem lança escolhe o primeiro vencimento. Regra nova no motor. |
+| Gráfico do Início com período Semana · Mês · 3 meses · Ano (entradas, saídas, sobra) | 5 | O "Ano" usa a porta de `YearOverview`. |
+| Saldo hoje · menor saldo · depois do salário, abaixo do livre | 5 | Números já existem; a composição é nova. |
+| Transações com busca, filtros por tipo, conta, categoria e período, totais e grupos por dia | 6 | O filtro por conta é novo; o resto é porta de Gastos. |
+| Duplicar lançamento; efeito no livre ao excluir ("Excluir este lançamento? o livre sobe R$ X") | 6 | Novos. |
+| Calendário do mês com pontos de entrada/saída e saldo previsto no fim do dia | 7 | A Agenda já calcula; o calendário é novo. |
+| **Comprometimento da renda** (moradia, parcelas, empréstimo, assinaturas sobre a renda líquida; avisa acima de 60%) | 7 | Novo no motor; o Android tem `CommitmentsSchedule` (valores, sem a porcentagem). |
+| Simulador com sobra de 6 meses com e sem a compra, primeira e última parcela, escolha de cartão ou PIX e data, "Fiz a compra: lançar" | 7 | Amplia o "Posso comprar?"; depende do fechamento (Fase 4). |
+| Orçamento dos gastos variáveis do mês com "Cabe / Passou / Restam" | 8 | Limites já existem; o total variável e os selos são novos. |
+| Assinaturas com custo anual e "sem uso desde…" | 8 | O Android guarda `ultimoUso`; o iPhone não sabe se você usou um app (seção 4.3). |
+| Itens dentro da meta (passagens, hotel…) e "meses de reserva" (custo essencial) | 8 | Novos. |
+| Sugestão de antecipar parcelas com renda extra (13º) | 8 | Nova; é recomendação, não desconta do livre. |
+| Respostas do Intelligence em cartões (livre, registro com Confirmar/Editar/Cancelar, compra parcelada, metas, gastos que subiram com tabela mês contra mês) | 9 | O Android responde em texto; os cartões são novos. |
+| "Avisar aos 80% de uma categoria" | 9 | Limite de aviso por categoria, novo. |
+| Ditado no Intelligence | 9 | Pelo microfone do teclado do iPhone, sem código nativo; botão próprio só com módulo nativo (Fase 11). |
+| Salário no "**5º dia útil**" | 10 | Regra nova no motor, com feriados nacionais. |
+| Notificações com regras anti-ruído (no máximo 2 por dia fora vencimento, das 9h às 21h, sempre com o efeito no livre) e **resumo de domingo** | 10 | O resumo semanal é novo. |
+| Exportar CSV | 10 | Novo (o backup já existe). |
+| Extrato **OFX** | 11 | Formato novo no importador. |
+| Intelligence no aparelho ("no aparelho primeiro", nuvem só para textos longos) | 12 | **Arquitetura** (seção 6). |
+| Widgets (pequeno, médio com lançamento, objetivo, resumo do mês), tela bloqueada, Live Activity "Até o salário", Dynamic Island, Siri e Atalhos, automação da Carteira, Apple Watch | 13 | **Arquitetura**; o design mesmo chama de "conceitos futuros". |
+
+### 4.3 Onde não seguimos o design (e por quê)
+
+| No design | O que fazemos |
+|---|---|
+| Limite do cartão (usado, disponível, "limite livre" na Carteira) | **Não entra** (D1): cartão sem limite, como no Android. |
+| 15 categorias (Mercado e Restaurantes separados, Renda extra, Investimentos…) | **Lista do Android** (D2), cada categoria com uma cor e um ícone no estilo do design. |
+| Interruptor "Confirmar antes de gravar" no Perfil | **Sai.** Nenhuma escrita sem sim é regra do projeto: não dá para desligar. |
+| "Modelo na nuvem: envia só a pergunta e totais" | **Sem totais** (D4). A regra do Android e do web é não mandar valores ao provedor; a nuvem recebe a pergunta e nomes, como hoje. |
+| Aparência só com Claro e Escuro | Mantemos também **"Igual ao iPhone"**, que já existe e é o padrão. |
+| Assinatura "sem uso desde agosto" | O iPhone não informa uso de outros apps. Vira "sem uso desde…" só quando você marca o último uso (o campo `ultimoUso` do Android), ou sai. |
+| "Seus lançamentos ficam no iPhone (SQLite, criptografado)" | O texto só promete o que é verdade: os arquivos do app são cifrados pelo iOS com o aparelho bloqueado. Banco cifrado por senha própria (SQLCipher) exige build nativo e fica para a Fase 11, se você quiser. |
+| "Backup no iCloud" como interruptor | Ver seção 2: cópia diária na pasta do app mais o backup do iPhone. |
+| Salário "5º dia útil" com o salário caindo em 4/12 | O protótipo se contradiz: o 5º dia útil de dezembro de 2026 é segunda, 7/12. O app calcula a data pela regra. |
+| "Livre para gastar até sex, 4 de dezembro" (o dia do salário) | O livre vai **até a véspera** da renda (regra). O título usa a véspera ou diz "até o salário". |
+| Desfazer por 4 s | 8 s, como já está na Fase 2 (4 s é pouco para ler o aviso e tocar). |
+| Sem Caixa, sem conciliação, sem lista de desejos, sem recorrência no "Novo lançamento" | Ficam: avisos e "para confirmar" em "Para você saber" (D3); "Conferir saldo" na página da conta; lista de desejos no simulador; "Repetir" no "Novo lançamento" (o formulário do "+" continua inteiro). |
+| Barra de abas: o design desenha a própria barra de vidro com o botão contextual | A barra nativa do iOS 26 não aceita um botão de ação solto ao lado. Fazemos a barra com o vidro nativo (`expo-glass-effect`) e animação própria; o efeito de lente da Apple fica aproximado. Abaixo do iOS 26, vidro desfocado (`expo-blur`) ou sólido. |
+
+## 5. Decisões sobre o design (respondidas em 29/11)
+
+- **D1 · Limite do cartão: como no Android.** Cartão sem limite (decisão de 08/11 mantida). Do
+  design saem o limite usado e disponível e o "limite livre" da Carteira; ficam fechamento,
+  vencimento, faturas e parcelas.
+- **D2 · Categorias: como no Android.** A mesma lista única do Android (10 + as de sistema), sem
+  as 15 do design. Do design fica só a apresentação: uma cor e um ícone para cada categoria do
+  Android, e a cor só no ícone e nas barras.
+- **D3 · Caixa: vira "Para você saber" no Início.** Avisos, coach, sugestão de conta fixa e
+  "para confirmar" viram cartões ali, com um selo no Início quando houver algo para confirmar.
+  Dispensado continua não voltando.
+- **D4 · IA na nuvem: nenhum valor ao provedor**, como hoje. Os "totais" do design não são
+  enviados.
+- **D5 · Conta de investimento (Reserva): fora do saldo em conta e do livre**, como reserva;
+  aporte e resgate são transferências; o rendimento é só informativo, digitado por você, sem
+  buscar taxa na internet.
+- **D6 · Android: as funções novas ficam só no iOS e no web por agora.** O backup carrega os
+  campos novos sem o Android perder nada ao importar e reexportar.
+
+## 6. O que precisa de arquitetura dedicada
+
+1. **Contas e cartões como registros próprios (Fase 4).** Hoje conta e cartão são só nomes
+   (`meta.contasBancarias`, `contaOrigem`). O design pede tipo, fechamento, vencimento, final do
+   número, restrição do vale-refeição e rendimento (sem limite, D1). Isso muda `web/src/domain/types.ts`,
+   os comandos, a migração do SQLite (Fase 2), o formato do backup (com os campos que o Android
+   não conhece guardados à parte e devolvidos na exportação) e a regra de qual fatura recebe a
+   compra. Toca o motor compartilhado, então o web muda junto e os cenários golden têm de
+   continuar iguais para quem não usa os campos novos.
+2. **Data da renda por dia útil (Fase 10).** Calendário de feriados nacionais no motor; a próxima
+   renda, a janela do livre e a projeção passam a depender dele. O Android não tem: o cenário de
+   paridade só vale para renda em dia fixo.
+3. **Intelligence no aparelho (Fase 12).** O modelo da Apple que roda no iPhone (Foundation
+   Models) só existe em iPhone com Apple Intelligence (15 Pro ou mais novo, iOS 26) e exige um
+   módulo Swift próprio, então só funciona no app instalado, não no Expo Go. Sem ele, o app segue
+   com o intérprete local e os provedores gratuitos.
+4. **Ecossistema Apple (Fase 13).** Widgets, Live Activity e Watch leem os dados fora do app:
+   o SQLite (ou um resumo dele) vai para um App Group compartilhado, com extensões em Swift. App
+   Group aparece como liberado para conta grátis, mas só instalando para confirmar; cada extensão
+   gasta App IDs da cota semanal.
+
+## 7. Fases
 
 Cada fase termina com commit, Expo Go conferido no iPhone e, quando a fase mexe em algo nativo,
-um `.ipa` instalado pelo Sideloadly. "Pronto quando" é o critério de aceite.
+um `.ipa` instalado pelo Sideloadly. "Pronto quando" é o critério de aceite. Toda tela nova segue
+o design (seção 4) e começa com dados fixos antes de ligar no motor.
 Tamanho: P (1–2 sessões), M (3–4), G (5+).
 
-### Fase 0 · Fundação — M
+### Fase 0 · Fundação — M (feita)
 
 Projeto Expo em `ios/`, tema claro/escuro do Android com Inter, navegação (Hoje · Agenda · + ·
 Gastos · Planos, com Caixa, Assistente e Configurações no cabeçalho), componentes base, telas com
@@ -101,7 +222,7 @@ permissão (`NSFaceIDUsageDescription` e outros, já declarados para as fases se
 **Pronto quando:** o FinAI abre no iPhone sem o Expo Go e continua abrindo depois de uma
 renovação (com o mesmo bundle id).
 
-### Fase 2 · Dados locais e migração do Android — G
+### Fase 2 · Dados locais e migração do Android — G (feita)
 
 - SQLite (`expo-sqlite`) com migrações versionadas e nunca destrutivas, uma tabela por entidade
   do snapshot (`web/src/domain/types.ts`).
@@ -116,118 +237,158 @@ renovação (com o mesmo bundle id).
 Android (centavo a centavo); fechar e reabrir o app mantém tudo; exportar e reimportar devolve o
 mesmo estado; desfazer funciona.
 
-### Fase 3 · Hoje completa — M
+### Fase 3 · Sistema visual Liquid Glass e navegação nova — G
 
-Cartão do livre (vai sair / margem / livre, falta prevista com data e causa), "De onde vem o
-livre" com a conta aberta, gráfico do saldo projetado (`react-native-svg`), saldo por conta,
-**conciliação** com o campo de centavos mascarado (sem reescrever o texto a cada tecla, a lição
-do Android de 08/11), margem − / +, próximos 7 dias (pagar/reabrir), resumo das metas,
-"O que mudou no meu dinheiro?".
-**Pronto quando:** os números batem com o Android no mesmo backup e a conciliação lança o ajuste
-certo, com desfazer.
+- Tokens do design nos dois temas (fundo, superfície, texto, íris, entrada, excesso, alerta,
+  investimento), fonte do sistema, escala tipográfica, número herói, espaçamentos e cantos
+  concêntricos, uma cor e um ícone para cada categoria do Android (D2).
+- Vidro: `expo-glass-effect` no iOS 26, `expo-blur` abaixo dele, sólido com "Reduzir
+  transparência". Conferir no Expo Go o que roda nele e no `.ipa` o resto.
+- Barra flutuante Início · Transações · Planejar · Intelligence · Perfil com o botão contextual;
+  folhas média e grande (arrastar ou tocar fora fecha); aviso com Desfazer; teclado de valor
+  (centavos primeiro); estados vazio, carregando (esqueleto, sem spinner solto) e erro;
+  microinterações com `react-native-reanimated` e `expo-haptics`; "Reduzir movimento".
+- **Ocultar valores** (olho, VoiceOver "valor oculto").
+- Ícone do FinAI para a Tela de Início do iPhone, com aparência padrão em íris, versão escura e
+  versão em escala de cinza para o modo Tingido do iOS.
+- As telas que já existem (primeiro uso, dados, Configurações → Perfil) passam para o visual novo;
+  as abas novas nascem com dados fixos.
+**Pronto quando:** as cinco abas, o botão contextual e uma folha batem com o design nos dois
+temas, no iPhone; com "Reduzir transparência" e "Reduzir movimento" ligados nada quebra.
 
-### Fase 4 · Agenda e "Posso comprar?" — M
+### Fase 4 · Contas e cartões (Carteira) — G · arquitetura
 
-Mês e "entre recebimentos", detalhe do dia, atrasado saindo hoje, selo "Pago", pagar/reabrir
-conta, fatura do cartão (itens, pagar, reabrir), "Posso comprar?" (`paymentWindow` em cadeia,
-lista de desejos, estimativa do dia a dia ao lado do veredito sem mudá-lo).
+Segue D1, D5 e D6.
+- Registro de conta (corrente, dinheiro, vale-refeição com categorias permitidas e recarga,
+  investimento fora do saldo e do livre) e de cartão (fechamento, vencimento, final; sem
+  limite), no motor compartilhado, com migração e backup compatível com o Android.
+- Fatura escolhida pela data de fechamento; faturas fechada, aberta e futura prevista; parcelas
+  por cartão.
+- Página Carteira (saldo nas contas, reserva à parte, faturas abertas), detalhe da conta (movimentos, Transferir,
+  Lançar, **Conferir saldo** com a conciliação do Android) e do cartão (faturas, Pagar fatura,
+  compras parceladas). Folhas Pagar fatura (com "o livre não muda") e Transferir.
+**Pronto quando:** um backup do Android abre com as contas e cartões que ele tinha, os números
+de sempre não mudam, e uma compra feita depois do fechamento cai na fatura seguinte.
+
+### Fase 5 · Início — M
+
+Saudação, data e olho; livre até o salário com a conta aberta ao tocar (saldo, contas até o
+salário, margem de segurança, fonte "Agenda" e a estimativa do dia a dia à parte); saldo hoje,
+menor saldo e depois do salário; gráfico com Semana · Mês · 3 meses · Ano (porta de
+`YearOverview` com cenário golden); próximos compromissos (pagar/reabrir); cartões; objetivos
+com ritmo (porta de `GoalRhythm`); **"Para você saber"** com os avisos (porta de
+`AlertCalculator`, dispensado não volta), o coach (`BehaviorCoach`), a sugestão de conta fixa
+(`RecurringSuggestions`) e o que há para confirmar (D3); fechamento do mês do dia 1 ao 7.
+**Pronto quando:** os números batem com o Android no mesmo backup e um aviso dispensado não volta.
+
+### Fase 6 · Lançar e Transações — G
+
+- Folha "Novo lançamento": saída, entrada, transferência; teclado de valor; categoria; conta ou
+  cartão; parcelas quando é cartão; data; **Repetir** (recorrente e série); conta a pagar;
+  lançamento por frase (intérprete local do web). Desfazer em toda gravação.
+- Transações: busca, filtros (tipo, conta, categoria, período), totais, grupos por dia, selos
+  (Importado, Repetição). Detalhe: editar, mudar categoria com a regra aprendida ("lançamentos
+  parecidos passam a usar esta categoria"), duplicar, excluir ("só esta" / "esta e as próximas")
+  mostrando o efeito no livre.
+**Pronto quando:** cada tipo de lançamento aparece certo no Início, em Transações e no Fluxo, e o
+desfazer volta os três.
+
+### Fase 7 · Planejar › Fluxo e simulador — G
+
+- Fluxo: calendário do mês com pontos de entrada e saída, saldo previsto no fim do dia tocado e o
+  que vence nele; projeção em degraus até o fim do mês seguinte com a linha da margem; dia mais
+  apertado; **comprometimento da renda** (regra nova no motor, aviso acima de 60%).
+- Simulador (botão contextual do Planejar e "Posso comprar?" de outras telas): valor, cartão ou
+  PIX, parcelas, data; sobra prevista de 6 meses com e sem a compra; primeira e última parcela;
+  comprometimento; livre; primeira data viável (`paymentWindow`); lista de desejos; "Fiz a compra:
+  lançar" com o sim. A estimativa do dia a dia aparece ao lado do veredito, sem mudá-lo.
 **Pronto quando:** os cenários de virada de mês, renda atrasada e fatura paga aparecem iguais aos
-do Android.
+do Android, e uma compra simulada só grava depois do sim.
 
-### Fase 5 · Lançar (+) — G
+### Fase 8 · Planejar › Orçamento e Metas — M
 
-Formulário inteiro: gasto, receita, transferência, compra no cartão à vista e parcelada,
-recorrente e série, conta a pagar, teclado de valor, escolha de conta e categoria; edição e
-exclusão ("só esta" / "esta e as próximas"); lançamento por frase (intérprete local do web);
-desfazer em toda gravação; háptico leve ao salvar (`expo-haptics`).
-**Pronto quando:** cada tipo aparece certo na Hoje, na Agenda e em Gastos, e o desfazer volta
-as três.
+- Orçamento: gasto variável do mês contra o total, categorias com "Cabe / Passou / Restam",
+  editar limite; assinaturas com custo mensal e anual ("sem uso" só com o último uso marcado, seção 4.3).
+- Metas: criar, editar, guardar, concluir; ritmo; **itens da meta**; reserva contínua com
+  **meses de reserva** (custo essencial); dívidas e parcelados com progresso e fim previsto
+  (`DebtSchedule`, registrar parcela); **sugestão de antecipar parcelas** com renda extra.
+**Pronto quando:** selos, saldos e fins previstos iguais aos do Android no mesmo backup.
 
-### Fase 6 · Gastos — M
-
-Período, busca, categorias (cartão pela data da compra), limites por categoria e o aviso de
-estouro, **visão do ano** (porta de `domain/closing/YearOverview.kt` para `web/src/domain/`, com
-cenário golden).
-**Pronto quando:** totais por categoria e a visão do ano batem com o Android.
-
-### Fase 7 · Planos — M
-
-Metas (criar, editar, guardar, concluir), **ritmo dos aportes** (porta de `GoalRhythm`: "Em dia",
-"Abaixo do ritmo", "Sem aporte recente"), reserva contínua, dívidas e parcelamentos (registrar
-parcela, `DebtSchedule`), divisão do salário.
-**Pronto quando:** selos e saldos das metas e próximas parcelas iguais aos do Android.
-
-### Fase 8 · Caixa — M
-
-Avisos com estado (porta de `AlertCalculator`, dispensado não volta a menos que piore),
-acompanhamentos, "para confirmar", **sugestão de conta fixa** (porta de `RecurringSuggestions`:
-"Tornar fixo" / "Não é fixo"), coach de gastos (`BehaviorCoach`).
-**Pronto quando:** os avisos de um backup real são os mesmos do Android e somem para sempre ao
-dispensar.
-
-### Fase 9 · Assistente — G
+### Fase 9 · Intelligence — G
 
 Porta do agente do web (`web/src/agent/`: autorização, intérprete local, ferramentas validadas,
-propostas com versão) compartilhada como o motor. Cinco provedores com o modelo gratuito fixado
-no Android, 50 s por provedor, nunca troca para pago; chave no Keychain; prompt mínimo (sem
-valores, lançamentos ou documentos). Consultas com fonte que abre a linha, lançar/editar com sim,
-compra no cartão pelo chat, "Sei sobre você", novo chat, "Ver a conta".
+propostas com versão), compartilhada como o motor. Tela do design: sugestões, conversa nova,
+respostas em cartões (livre, registro com Confirmar / Editar / Cancelar, compra parcelada,
+objetivos, gastos que subiram com a tabela mês contra mês e "Avisar aos 80%"), "Calculando com os
+seus dados…", ditado pelo teclado. Cinco provedores com o modelo gratuito fixado no Android, 50 s
+por provedor, nunca troca para pago; chave no Keychain; prompt sem valores (D4). "Sei sobre você"
+e "Ver a conta" continuam.
 **Pronto quando:** sem chave ele entende pedidos diretos; com uma chave real responde, propõe e
 grava só depois do sim; desfazer funciona pelo chat.
 
-### Fase 10 · Importar fatura — G
+### Fase 10 · Perfil, segurança e notificações — M
 
-- CSV/TXT e XLSX (`fflate`, já compartilhado) no Expo Go.
-- PDF com texto e foto/print por OCR: **módulo Swift próprio** (PDFKit e Vision da Apple, sem
-  biblioteca de terceiros, sem rede). A partir daqui o desenvolvimento usa um **build de
-  desenvolvimento** (`expo-dev-client`, bundle `com.finai.app.ios.dev`, segundo dos 3 apps)
-  instalado pelo Sideloadly, ainda com recarga do PC.
-- Revisão com categoria corrigida, duplicatas pela impressão digital, fatura na Agenda, desfazer.
-  Abrir arquivo vindo de outro app ("Compartilhar › FinAI").
-**Pronto quando:** as faturas de `samples/` (CSV, XLSX, PDF, PNG) importam as mesmas 6 linhas
-(R$ 383,55) e reimportar marca tudo como já importado.
-
-### Fase 11 · Experiência Apple — M
-
-- **Bloqueio** por Face ID ou código do iPhone (`expo-local-authentication`), volta a pedir depois
-  de 60 s fora; nunca fecha o app se o pedido falhar (a lição de 16/11 do Android).
-- **Notificações locais** (`expo-notifications`): conta vencendo, falta prevista, fatura;
-  texto de `NotificationContentBuilder` portado; um aviso por evento por dia.
-- **Backup automático** diário na pasta do app (7 mais recentes; app vazio não sobrescreve).
-- **Fechamento do mês** (porta de `domain/closing/`).
-- Acessibilidade: VoiceOver em todos os controles, Dynamic Type, contraste AA dos tokens.
+- Perfil: nome, contas e cartões, margem − / +, renda (dia fixo ou **Nº dia útil**, divisão e
+  adiantamento), categorias (a lista do Android, D2) e orçamentos, Aparência (Igual ao iPhone, Claro, Escuro).
+- Segurança: **Face ID** ou código do iPhone (`expo-local-authentication`), volta a pedir depois de
+  60 s fora e nunca fecha o app se o pedido falhar (a lição de 16/11 do Android); abrir com
+  valores ocultos.
+- Notificações locais (`expo-notifications`): contas a vencer, fatura fechada, gasto fora do
+  padrão, **resumo de domingo**, com as regras anti-ruído do design; texto de
+  `NotificationContentBuilder` portado; um aviso por evento por dia.
+- Dados: exportar CSV e backup, importar, **backup automático** diário (7 mais recentes; app vazio
+  não sobrescreve).
+- Acessibilidade: VoiceOver em todos os controles, valores lidos por extenso, gráficos com
+  resumo, Dynamic Type, contraste AA.
 **Pronto quando:** testado no iPhone com Face ID, notificação chegando com o app fechado, backup
 aparecendo em Arquivos.
 
-### Fase 12 · Redesenho Liquid Glass — G (quando o design chegar)
+### Fase 11 · Importar fatura e extrato — G
 
-Barra de abas nativa do iOS 26 (`expo-router` NativeTabs), `expo-glass-effect` (GlassView) nos
-cartões e folhas, componentes SwiftUI do `@expo/ui` onde fizer sentido, ícones SF Symbols,
-animações com `react-native-reanimated`. Os tokens da Fase 0 viram os do design novo; a lógica
-não muda.
-**Pronto quando:** as telas batem com o design enviado, nos temas claro e escuro.
+- CSV/TXT, XLSX (`fflate`) e **OFX** no Expo Go.
+- PDF com texto e foto por OCR: **módulo Swift próprio** (PDFKit e Vision da Apple, sem rede).
+  A partir daqui o desenvolvimento usa um **build de desenvolvimento** (`expo-dev-client`, bundle
+  `com.finai.app.ios.dev`, segundo dos 3 apps) instalado pelo Sideloadly, com recarga do PC.
+- Folha Importar do design (fonte, lendo, "3 novos, 15 já estavam no app"), categorias sugeridas
+  pelo histórico, duplicatas pela impressão digital, desfazer. Abrir arquivo vindo de outro app
+  ("Compartilhar › FinAI"). Se quiser: banco cifrado com SQLCipher.
+**Pronto quando:** as faturas de `samples/` (CSV, XLSX, PDF, PNG) importam as mesmas 6 linhas
+(R$ 383,55) e reimportar marca tudo como já importado.
 
-### Fase 13 · Recursos nativos (desejáveis) — G
+### Fase 12 · Intelligence no aparelho — G · arquitetura · desejável
+
+Módulo Swift com o modelo da Apple no aparelho (Foundation Models) como primeira opção para
+escolher a ferramenta e redigir a resposta, sem rede; os provedores gratuitos ficam para quando o
+aparelho não tem Apple Intelligence ou para textos longos (Perfil › Intelligence). Mesmas travas:
+nenhum número vem do modelo, nenhuma escrita sem sim.
+**Pronto quando:** num iPhone compatível as perguntas da Fase 9 funcionam em modo avião; num
+incompatível o app segue como na Fase 9, sem erro.
+
+### Fase 13 · Ecossistema Apple — G · arquitetura · desejáveis
 
 Em ordem de valor e de risco:
-1. **Atalhos / App Intents:** "Registrar 35 reais de Uber no FinAI" (interpreta, mostra e pede
-   o sim), "Quanto posso gastar?".
-2. **Automação da Carteira:** o gatilho "Transação" do Atalhos manda o gasto para o FinAI como
-   sugestão "para confirmar" (o substituto da leitura de notificação).
-3. **Widgets** (WidgetKit): "Livre até o salário", próximas contas, atalho de lançar; valor
-   escondido com o bloqueio ligado. Precisa de App Group, que a tabela da Apple lista para conta
-   grátis: **confirmar instalando**.
-4. **Live Activity** da fatura ou do dia mais apertado (atualização local).
-5. **Apple Watch:** consultar o livre e lançar um gasto. **Incerto** com conta grátis + Sideloadly;
-   se não instalar, fica registrado como dependente da conta paga e o app segue sem ele.
+1. **Siri, Atalhos e App Intents:** "quanto posso gastar até o salário?", "lançar gasto",
+   "R$ 500 para a Reserva", "posso comprar?" (interpreta, mostra e pede o sim).
+2. **Automação da Carteira:** ao pagar com a Carteira do iPhone, o Atalhos abre a prévia do
+   lançamento com loja e valor preenchidos (o substituto da leitura de notificação).
+3. **Widgets** (WidgetKit): pequeno (livre), médio (livre, próximas contas e "+ Gasto" por App
+   Intent), objetivo, grande (resumo do mês e orçamento); tela bloqueada (próximo compromisso,
+   dias até o salário, livre); "ocultar valores nos widgets" até o Face ID. Precisa de App Group:
+   **confirmar instalando**.
+4. **Live Activity e Dynamic Island:** "Até o salário" nos 5 dias antes do salário quando o livre
+   fica abaixo de R$ 400 por dia, fatura que vence hoje, confirmação de gravação. Atualiza só com
+   o app aberto.
+5. **Apple Watch:** livre até o salário, lançar em 3 toques (valor, categoria, confirmar),
+   complicação com os dias até o salário. **Incerto** com conta grátis + Sideloadly; se não
+   instalar, fica registrado como dependente da conta paga e o app segue sem ele.
 **Pronto quando:** cada item instalado e funcionando no iPhone, ou registrado aqui como não
 suportado, com o motivo.
 
 ### Fase 14 · Finalização (versão 1.0) — M
 
 - Paridade: checklist tela a tela contra o Android (cada controle do inventário do
-  `web/README.md` mais os do Android que o web não tem), cada item conferido ou listado como
-  fora de escopo.
+  `web/README.md` mais os do Android que o web não tem) e contra o design, cada item conferido ou
+  listado como fora de escopo.
 - Desempenho: abertura com 2 anos de dados, rolagem das listas, tamanho do `.ipa`.
 - Segurança e privacidade: `PRIVACY.md` com a seção do iOS, nada de dado financeiro em log,
   chaves só no Keychain.
@@ -238,19 +399,22 @@ suportado, com o motivo.
 **Pronto quando:** você usa só o iPhone por uma semana sem precisar do Android para nada do que
 o app promete.
 
-## 5. Fora do escopo (decidido)
+## 8. Fora do escopo (decidido)
 
 - App Store, TestFlight, push remoto, sincronização em tempo real Android ↔ iOS (a ponte é o
   arquivo de backup, nos dois sentidos).
-- Leitura de notificação ou SMS de banco.
+- Leitura de notificação ou SMS de banco; conexão com banco (Open Finance).
 - Backend próprio para IA.
 
-## 6. Riscos
+## 9. Riscos
 
 | Risco | Plano |
 |---|---|
 | Expo Go da loja muda de SDK antes do projeto | Atualizar o projeto (`npx expo install expo@latest --fix`) logo que o Expo Go pedir; nas fases com build próprio, o Expo Go deixa de importar. |
 | Apple muda os limites da conta grátis ou o Sideloadly para de funcionar | Alternativas no mesmo fluxo: AltStore/SideStore. Último recurso: Apple Developer Program. |
 | Renovação perdida (app expira) | O app só não abre; os dados ficam. Reassinar com o mesmo Apple ID e bundle id resolve. Backup automático cobre o pior caso. |
-| Paridade com o Android se perder | Toda porta nova entra com cenário golden; mudou regra no Kotlin, regenera e roda `npm test`. |
+| Paridade com o Android se perder | Toda porta nova entra com cenário golden; mudou regra no Kotlin, regenera e roda `npm test`. As regras novas do design (fechamento, dia útil, comprometimento) entram com teste próprio no motor. |
+| Contas e cartões (Fase 4) mudam o formato do backup | Campos novos guardados à parte e devolvidos na exportação; teste de ida e volta com os seis backups do Kotlin antes de fechar a fase. |
+| Vidro abaixo do iOS 26 ou no Expo Go | Fallback desfocado ou sólido (a mesma variante de "Reduzir transparência"); conferir no `.ipa` na Fase 3. |
 | Módulo Swift sem Mac para depurar | Mantê-los pequenos e com entrada/saída simples; log do build no Actions; testar pelo `.ipa`. |
+| iPhone sem Apple Intelligence | A Fase 12 é desejável; o app nunca depende dela. |

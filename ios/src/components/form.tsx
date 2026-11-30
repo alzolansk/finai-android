@@ -7,7 +7,7 @@ import { StyleSheet, TextInput, View, type KeyboardTypeOptions } from 'react-nat
 
 import { Txt } from '@/components/base'
 import { useColors } from '@/theme/theme'
-import { font, radius } from '@/theme/type'
+import { maxFontSizeMultiplier, radius, type } from '@/theme/type'
 
 export function Field({ label, value, onChangeText, placeholder, hint, keyboardType, maxLength }: {
   label: string; value: string; onChangeText: (v: string) => void; placeholder?: string; hint?: string
@@ -25,8 +25,9 @@ export function Field({ label, value, onChangeText, placeholder, hint, keyboardT
         placeholderTextColor={c.textDisabled}
         keyboardType={keyboardType}
         maxLength={maxLength}
+        maxFontSizeMultiplier={maxFontSizeMultiplier}
         autoCorrect={false}
-        style={[styles.input, { backgroundColor: c.surfaceMuted, color: c.textPrimary }]}
+        style={[type.body, styles.input, { backgroundColor: c.surfaceMuted, color: c.textPrimary }]}
       />
       {hint ? <Txt t="small" color="textMuted">{hint}</Txt> : null}
     </View>
@@ -36,8 +37,8 @@ export function Field({ label, value, onChangeText, placeholder, hint, keyboardT
 /** Mensagem de erro ou aviso dentro de um painel. */
 export function Notice({ text, tone = 'bad' }: { text: string; tone?: 'bad' | 'warn' | 'info' }) {
   const c = useColors()
-  const bg = { bad: c.roseSoftBg, warn: c.amberSoftBg, info: c.surfaceMuted }[tone]
-  const fg = ({ bad: 'roseDark', warn: 'amberDark', info: 'textSecondary' } as const)[tone]
+  const bg = { bad: c.errorSoft, warn: c.warningSoft, info: c.surfaceMuted }[tone]
+  const fg = ({ bad: 'error', warn: 'warning', info: 'textSecondary' } as const)[tone]
   return (
     <View accessibilityRole={tone === 'bad' ? 'alert' : undefined} style={[styles.notice, { backgroundColor: bg }]}>
       <Txt t="support" color={fg}>{text}</Txt>
@@ -46,6 +47,6 @@ export function Notice({ text, tone = 'bad' }: { text: string; tone?: 'bad' | 'w
 }
 
 const styles = StyleSheet.create({
-  input: { minHeight: 48, borderRadius: radius.md, paddingHorizontal: 14, fontFamily: font(500), fontSize: 16 },
+  input: { minHeight: 48, borderRadius: radius.sm, paddingHorizontal: 14, paddingVertical: 10 },
   notice: { borderRadius: radius.md, padding: 12 },
 })

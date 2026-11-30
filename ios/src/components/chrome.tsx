@@ -1,156 +1,138 @@
-/**
- * Moldura das telas: cabeçalho grande com Caixa, Assistente e Configurações (FinaiPageHeader
- * do Android), cabeçalho das telas internas com voltar, e a barra de abas escura com o "+" no
- * meio (FinaiBottomNav). No redesenho Liquid Glass (Fase 12) a barra vira a nativa do iOS 26.
- */
 import { router } from 'expo-router'
-import type { TabTriggerSlotProps } from 'expo-router/ui'
-import type { ReactNode } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { useTabTrigger, type TabTriggerSlotProps } from 'expo-router/ui'
+import { useEffect, type ReactNode } from 'react'
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Icon, icons, Txt } from '@/components/base'
-import { useColors } from '@/theme/theme'
+import { Icon, IconButton, icons, Txt, type IconName } from '@/components/base'
+import { GlassSurface } from '@/components/glass'
+import { MotionPressable } from '@/components/motion'
+import { useColors, useTheme } from '@/theme/theme'
 import { radius, space } from '@/theme/type'
 
-/** Altura da barra de abas mais o respiro, para o último item ficar visível acima dela. */
-export const NAV_BAR_HEIGHT = 64
-const NAV_BOTTOM_GAP = 12
+export const NAV_BAR_HEIGHT = 62
+export const NAV_BOTTOM_GAP = 8
 
-// ── telas das abas ───────────────────────────────────────────────────────
-
-export function TabScreen({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+export function TabScreen({ title, date, actions, children }: {
+  title: string; date?: string; actions?: ReactNode; children: ReactNode
+}) {
   const c = useColors()
   const insets = useSafeAreaInsets()
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: c.background }}
+    <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: c.background }}
       contentContainerStyle={{
-        paddingHorizontal: space.screen,
-        paddingTop: insets.top + 8,
-        paddingBottom: insets.bottom + NAV_BAR_HEIGHT + NAV_BOTTOM_GAP + 32,
-        gap: space.gap,
+        width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: space.screen,
+        paddingTop: insets.top + 12, paddingBottom: insets.bottom + NAV_BAR_HEIGHT + NAV_BOTTOM_GAP + 24,
+        gap: space.section,
       }}>
-      <View style={styles.pageHeader}>
-        <View style={{ flex: 1 }}>
+      <View style={styles.header}>
+        <View style={{ flex: 1, gap: 4 }}>
+          {date ? <Txt t="label" color="textSecondary" style={{ letterSpacing: 1 }}>{date.toUpperCase()}</Txt> : null}
           <Txt t="headline" accessibilityRole="header">{title}</Txt>
-          {subtitle ? <Txt t="support" color="textMuted">{subtitle}</Txt> : null}
         </View>
-        <HeaderButton label="Configurações" icon={icons.settings} onPress={() => router.push('/configuracoes')} />
-        <HeaderButton label="Caixa" icon={icons.caixa} onPress={() => router.push('/caixa')} />
-        <AssistantOrb />
+        {actions}
       </View>
       {children}
     </ScrollView>
   )
 }
 
-function HeaderButton({ label, icon, onPress }: { label: string; icon: typeof icons.caixa; onPress: () => void }) {
-  const c = useColors()
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4}
-      style={({ pressed }) => [styles.headerButton, { backgroundColor: c.surfaceMuted, transform: [{ scale: pressed ? 0.92 : 1 }] }]}>
-      <Icon name={icon} size={19} color={c.textPrimary} />
-    </Pressable>
-  )
-}
-
-/** O orbe verde do Assistente (40 de diâmetro, brilho em volta). */
-function AssistantOrb() {
-  const c = useColors()
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Assistente" onPress={() => router.push('/assistente')} hitSlop={4}
-      style={({ pressed }) => [styles.orb, {
-        backgroundColor: c.emeraldButton, borderColor: c.assistantLight, shadowColor: c.assistantLight,
-        transform: [{ scale: pressed ? 0.92 : 1 }],
-      }]}>
-      <Icon name={icons.sparkles} size={18} color="#FFFFFF" />
-    </Pressable>
-  )
-}
-
-// ── telas internas (Caixa, Assistente, Configurações, Lançar) ───────────
-
-export function InnerScreen({ title, subtitle, children, modal = false, scroll = true }: {
-  title: string; subtitle?: string; children: ReactNode; modal?: boolean; scroll?: boolean
-}) {
+export function InnerScreen({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   const c = useColors()
   const insets = useSafeAreaInsets()
-  const top = modal ? 12 : insets.top
-  const body = { paddingHorizontal: space.screen, paddingBottom: insets.bottom + 32, gap: space.gap }
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
-      <View style={[styles.innerHeader, { paddingTop: top + 6, borderBottomColor: c.borderHairline, backgroundColor: c.background }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={modal ? 'Fechar' : 'Voltar'} onPress={() => router.back()} hitSlop={8}
-          style={({ pressed }) => [styles.headerButton, { backgroundColor: c.surfaceMuted, opacity: pressed ? 0.6 : 1 }]}>
-          <Icon name={modal ? icons.close : icons.back} size={18} color={c.textPrimary} />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Txt t="title" accessibilityRole="header">{title}</Txt>
-          {subtitle ? <Txt t="small" color="textMuted">{subtitle}</Txt> : null}
+    <ScrollView style={{ flex: 1, backgroundColor: c.background }} keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{
+        width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: space.screen,
+        paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24, gap: space.section,
+      }}>
+      <View style={{ gap: 16 }}>
+        <View style={[styles.header, { justifyContent: 'space-between' }]}>
+          <IconButton label="Voltar" icon={icons.back} onPress={() => { if (router.canGoBack()) router.back(); else router.navigate('/') }} />
+          {actions}
         </View>
+        <Txt t="headline" accessibilityRole="header">{title}</Txt>
       </View>
-      {scroll
-        ? <ScrollView contentContainerStyle={[body, { paddingTop: 16 }]}>{children}</ScrollView>
-        : <View style={[body, { flex: 1, paddingTop: 16 }]}>{children}</View>}
-    </View>
+      {children}
+    </ScrollView>
   )
 }
 
-// ── barra de abas ────────────────────────────────────────────────────────
-
-/**
- * A ilha da barra. Os `TabTrigger` precisam ser filhos diretos dela no layout (é assim que o
- * `Tabs` do Expo Router descobre as rotas), então ela só desenha o que recebe.
- */
-export function NavShell({ children }: { children?: ReactNode }) {
-  const c = useColors()
+export function NavShell({ children, routes }: {
+  children?: ReactNode
+  routes: readonly { name: string; action?: 'lancar' | 'simular' }[]
+}) {
+  const { colors, reducedMotion } = useTheme()
   const insets = useSafeAreaInsets()
+  const { width } = useWindowDimensions()
+  const { getTrigger } = useTabTrigger({ name: routes[0].name })
+  const selected = Math.max(0, routes.findIndex(({ name }) => getTrigger(name)?.isFocused))
+  const action = routes[selected].action
+  const lane = useSharedValue(0)
+  const tab = useSharedValue(selected)
+  const highlight = useSharedValue(1)
+  useEffect(() => {
+    tab.set(selected)
+    if (reducedMotion) {
+      highlight.set(0.25)
+      highlight.set(withTiming(1, { duration: 160 }))
+    }
+  }, [highlight, reducedMotion, selected, tab])
+  const lens = useAnimatedStyle(() => ({
+    width: lane.value,
+    transform: [{ translateX: withTiming(tab.value * lane.value, { duration: reducedMotion ? 0 : 420 }) }],
+    opacity: lane.value > 0 ? highlight.value : 0,
+  }))
+
   return (
     <View pointerEvents="box-none" style={[styles.navWrap, { bottom: insets.bottom + NAV_BOTTOM_GAP }]}>
-      <View accessibilityRole="tablist" style={[styles.nav, { backgroundColor: c.navBar, borderColor: c.inkBorder }]}>{children}</View>
+      <GlassSurface corner={radius.pill} elevated style={styles.nav}>
+        <View accessibilityRole="tablist" accessibilityLabel="Navegação principal"
+          onLayout={(event) => lane.set(event.nativeEvent.layout.width / routes.length)} style={styles.tabList}>
+          <Animated.View pointerEvents="none" style={[styles.lens, { backgroundColor: colors.irisSoft }, lens]} />
+          {children}
+        </View>
+      </GlassSurface>
+      {action ? (
+        <GlassSurface corner={radius.pill} interactive elevated>
+          <MotionPressable accessibilityRole="button" feedback="medium"
+            accessibilityLabel={action === 'lancar' ? 'Novo lançamento' : 'Simular compra'}
+            style={[styles.context, { width: width < 370 ? 48 : 56 }]}
+            onPress={() => router.push(action === 'lancar' ? '/lancar' : '/simular')}>
+            <Icon name={action === 'lancar' ? icons.plus : icons.calculator} size={25} color={colors.iris} />
+          </MotionPressable>
+        </GlassSurface>
+      ) : null}
     </View>
   )
 }
 
-/** O "+" não é aba: abre a folha de lançar por cima da tela atual, como no Android. */
-export function PlusButton() {
+export function NavTab({ label, icon, isFocused, ref: _ref, ...props }: TabTriggerSlotProps & {
+  label: string; icon: IconName
+}) {
   const c = useColors()
+  const { width, fontScale } = useWindowDimensions()
+  const compact = width < 370 || fontScale > 1.2
+  const color = isFocused ? c.iris : c.textSecondary
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Lançar" onPress={() => router.push('/lancar')}
-      style={({ pressed }) => [styles.plus, { backgroundColor: c.emeraldButton, transform: [{ scale: pressed ? 0.92 : 1 }] }]}>
-      <Icon name={icons.plus} size={24} color="#FFFFFF" />
-    </Pressable>
-  )
-}
-
-// `ref` fica de fora: o tipo que o TabTrigger passa não casa com o do Pressable, e a aba não precisa dele.
-export function NavTab({ label, icon, isFocused, ref: _ref, ...props }: TabTriggerSlotProps & { label: string; icon: typeof icons.home }) {
-  const c = useColors()
-  const color = isFocused ? c.navActive : c.navInactive
-  return (
-    <Pressable {...props} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: !!isFocused }}
-      style={({ pressed }) => [styles.tab, isFocused && { backgroundColor: c.navIndicator }, { transform: [{ scale: pressed ? 0.92 : 1 }] }]}>
-      <Icon name={icon} size={20} color={color} />
-      <Txt t="label" style={{ color, letterSpacing: 0 }}>{label}</Txt>
-    </Pressable>
+    <MotionPressable {...props} style={styles.tab} accessibilityRole="tab" accessibilityLabel={label}
+      accessibilityState={{ selected: !!isFocused }} feedback={isFocused ? false : 'selection'}>
+      <Icon name={icon} size={21} color={color} />
+      {!compact ? <Txt t="label" maxFontSizeMultiplier={1} numberOfLines={1} style={{ color }}>{label}</Txt> : null}
+    </MotionPressable>
   )
 }
 
 const styles = StyleSheet.create({
-  pageHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56 },
-  headerButton: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  orb: {
-    width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: 1,
-    shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 0 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  navWrap: {
+    position: 'absolute', alignSelf: 'center', width: '100%', maxWidth: 540, paddingHorizontal: 12,
+    flexDirection: 'row', gap: 8, alignItems: 'center',
   },
-  innerHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: space.screen, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  navWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  nav: {
-    flexDirection: 'row', alignItems: 'center', height: NAV_BAR_HEIGHT, paddingHorizontal: 6, gap: 2, borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth, width: '92%', maxWidth: 400,
-    shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 6 },
-  },
-  tab: { flex: 1, height: NAV_BAR_HEIGHT - 12, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  plus: { width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', marginHorizontal: 4 },
+  nav: { flex: 1, padding: 5 },
+  tabList: { flexDirection: 'row', height: NAV_BAR_HEIGHT - 10 },
+  lens: { position: 'absolute', top: 0, bottom: 0, borderRadius: radius.pill },
+  tab: { flex: 1, minWidth: 44, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  context: { height: 56, alignItems: 'center', justifyContent: 'center' },
 })

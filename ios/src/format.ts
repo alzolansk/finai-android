@@ -1,15 +1,12 @@
-import { brl } from '@domain/money'
-import { dm, fullDate, type ISODate } from '@domain/civil'
 import type { Movement } from '@domain/cashflow'
+import { dayOf, dm, fullDate, weekday, type ISODate } from '@domain/civil'
 
 import type { RowState } from '@/components/base'
+import { categoryStyle } from '@/theme/categories'
 
-/** Valor redondo sem centavos ("R$ 1.234"), como o `money()` da Hoje do Android. */
-export function money(cents: number): string {
-  return cents % 100 === 0 ? brl(cents).replace(/,00$/, '') : brl(cents)
-}
+const WEEKDAYS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB']
 
-export function rowState(m: Movement): RowState {
+function rowState(m: Movement): RowState {
   switch (m.status) {
     case 'Pago': return 'paid'
     case 'Recebido': return 'received'
@@ -22,10 +19,14 @@ export function rowState(m: Movement): RowState {
 export function movementRow(m: Movement) {
   const parcela = m.source?.kind === 'parcela' ? m.source.p : null
   const title = m.descricao + (parcela ? ` · parcela ${parcela.numero} de ${parcela.total}` : '')
-  return { title, subtitle: `${dm(m.date)} · ${m.status}`, value: money(Math.abs(m.cents)), income: m.cents > 0, state: rowState(m) }
+  const category = m.cents > 0 ? 'Receita' : m.source?.kind === 'lancamento' ? m.source.t.categoria : 'Moradia'
+  return { title, subtitle: `${dm(m.date)} · ${m.status}`, cents: m.cents, category: categoryStyle(category), state: rowState(m) }
 }
 
-/** "domingo, 29 de novembro", com a primeira letra maiúscula. */
+export function dateMark(date: ISODate) {
+  return { day: String(dayOf(date)), weekday: WEEKDAYS[weekday(date)] }
+}
+
 export function longToday(date: ISODate): string {
   const text = fullDate(date).replace(/ de \d{4}$/, '')
   return text.charAt(0).toUpperCase() + text.slice(1)

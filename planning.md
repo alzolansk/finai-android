@@ -445,7 +445,16 @@ testes instrumentados ainda precisam de uma máquina em que o Gradle baixe as de
     7 dias. **Sem EAS** (build de aparelho exige o Apple Developer Program) e **sem Apple Developer
     Program** para o app principal.
   - IA igual ao Android: chave do usuário no aparelho (Keychain), sem backend.
-  - Visual do Android até o design com Liquid Glass chegar (Fase 12 do iOS).
+  - Visual: o design Liquid Glass (recebido em 29/11) é a base a partir da Fase 3 do iOS.
   - Aceito: o iOS não lê notificação/SMS de banco (alternativa: automação do Atalhos), não tem
     push remoto (só notificação local) e não garante rotina em segundo plano. Widgets, Atalhos e
     Apple Watch ficam como desejáveis (Fase 13), o Watch com risco de exigir conta paga.
+- **Design Liquid Glass do iOS, respondidas em 29/11/2026** (detalhe em `planning-ios.md` §4–5):
+  - D1: cartão continua **sem limite**, como no Android (a decisão de 08/11 vale também no iOS).
+  - D2: **a lista de categorias do Android**, não as 15 do design; do design fica só cor e ícone.
+  - D3: a Caixa vira o bloco "Para você saber" do Início (avisos, coach, conta fixa, para confirmar).
+  - D4: o provedor de IA na nuvem continua sem receber nenhum valor (os "totais" do design não vão).
+  - D5: conta de investimento fica fora do saldo em conta e do livre; aporte e resgate são
+    transferências; rendimento só informativo.
+  - D6: as funções novas do design (contas com tipo, fechamento do cartão, renda por dia útil)
+    ficam só no iOS e no web por agora; o backup as carrega sem o Android perder nada.

@@ -1,172 +1,247 @@
-/**
- * Componentes base do FinAI iOS, espelhando os do Android (`ui/components/Common.kt`,
- * `screens/home/HomeScreen.kt`: V2Panel, V2Button, SectionHeader, MoneyRow, ProgressTrack).
- * Cor só por `useColors()`, texto só pela escala de `theme/type.ts`.
- */
 import { SymbolView, type SymbolViewProps } from 'expo-symbols'
 import type { ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native'
+import { StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native'
 
+import { brl } from '@domain/money'
+
+import { MotionPressable } from '@/components/motion'
 import type { Colors } from '@/theme/colors'
-import { useColors } from '@/theme/theme'
-import { radius, space, type, type TypeName } from '@/theme/type'
+import { useColors, useTheme } from '@/theme/theme'
+import { maxFontSizeMultiplier, radius, space, type, type TypeName } from '@/theme/type'
 
-// ── texto ────────────────────────────────────────────────────────────────
-
-export function Txt({ t = 'body', color = 'textPrimary', style, ...rest }: TextProps & { t?: TypeName; color?: keyof Colors; style?: StyleProp<TextStyle> }) {
-  const c = useColors()
-  return <Text {...rest} style={[type[t], { color: c[color] }, style]} />
+type FinaiTextProps = TextProps & {
+  t?: TypeName
+  color?: keyof Colors
+  style?: StyleProp<TextStyle>
+  financial?: boolean
 }
 
-// ── ícone: SF Symbol no iPhone, Material no navegador ───────────────────
+export function Txt({ t = 'body', color = 'textPrimary', style, children, financial, ...props }: FinaiTextProps) {
+  const { colors, valuesHidden } = useTheme()
+  const hidden = financial && valuesHidden
+  return (
+    <Text maxFontSizeMultiplier={maxFontSizeMultiplier} {...props}
+      accessibilityLabel={hidden ? 'valor oculto' : props.accessibilityLabel}
+      style={[type[t], { color: colors[color] }, financial && styles.amount, style]}>
+      {hidden ? '••••' : children}
+    </Text>
+  )
+}
 
-/** Nome do SF Symbol (iPhone) e do Material Symbol (navegador, para conferir no Windows). */
-type IconName = { ios: string; web: string }
+export function HeroAmount({ cents, color = 'textPrimary' }: { cents: number; color?: keyof Colors }) {
+  const value = brl(cents)
+  const [whole, decimals] = value.replace('R$ ', '').split(',')
+  return (
+    <Txt t="hero" color={color} financial accessibilityLabel={value}
+      maxFontSizeMultiplier={1.55} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.45}>
+      <Txt t="titleSmall" color="textSecondary">R$ </Txt>
+      {whole}
+      <Txt t="title" color="textSecondary" style={styles.amount}>,{decimals}</Txt>
+    </Txt>
+  )
+}
+
+export type IconName = { ios: string; web: string }
+export const symbol = (ios: string, web: string): IconName => ({ ios, web })
 
 export function Icon({ name, size = 22, color }: { name: IconName; size?: number; color: string }) {
   return (
-    <SymbolView
-      name={{ ios: name.ios, android: name.web, web: name.web } as unknown as SymbolViewProps['name']}
-      size={size}
-      tintColor={color}
-      resizeMode="scaleAspectFit"
-      style={{ width: size, height: size }}
-    />
+    <SymbolView name={{ ios: name.ios, android: name.web, web: name.web } as SymbolViewProps['name']}
+      size={size} tintColor={color} resizeMode="scaleAspectFit" accessible={false} style={{ width: size, height: size }} />
   )
 }
 
 export const icons = {
-  home: { ios: 'house.fill', web: 'home' },
-  agenda: { ios: 'calendar', web: 'calendar_today' },
-  gastos: { ios: 'chart.pie', web: 'pie_chart' },
-  planos: { ios: 'target', web: 'adjust' },
-  plus: { ios: 'plus', web: 'add' },
-  caixa: { ios: 'tray', web: 'inbox' },
-  sparkles: { ios: 'sparkles', web: 'auto_awesome' },
-  settings: { ios: 'gearshape', web: 'settings' },
-  back: { ios: 'chevron.left', web: 'chevron_left' },
-  close: { ios: 'xmark', web: 'close' },
-  check: { ios: 'checkmark', web: 'check' },
-} satisfies Record<string, IconName>
+  home: symbol('house', 'home'),
+  transactions: symbol('list.bullet.rectangle', 'receipt_long'),
+  plan: symbol('chart.line.uptrend.xyaxis', 'monitoring'),
+  plus: symbol('plus', 'add'),
+  sparkles: symbol('sparkles', 'auto_awesome'),
+  profile: symbol('person.crop.circle', 'account_circle'),
+  back: symbol('chevron.left', 'chevron_left'),
+  close: symbol('xmark', 'close'),
+  check: symbol('checkmark', 'check'),
+  eye: symbol('eye', 'visibility'),
+  eyeOff: symbol('eye.slash', 'visibility_off'),
+  wallet: symbol('wallet.bifold', 'account_balance_wallet'),
+  filters: symbol('line.3.horizontal.decrease', 'filter_list'),
+  import: symbol('arrow.down.to.line', 'download'),
+  search: symbol('magnifyingglass', 'search'),
+  calculator: symbol('function', 'calculate'),
+  chevron: symbol('chevron.right', 'chevron_right'),
+  down: symbol('chevron.down', 'expand_more'),
+  erase: symbol('delete.left', 'backspace'),
+  warning: symbol('exclamationmark.circle', 'error'),
+  send: symbol('arrow.up.circle.fill', 'arrow_circle_up'),
+  bank: symbol('building.columns', 'account_balance'),
+  transfer: symbol('arrow.left.arrow.right', 'swap_horiz'),
+}
 
-// ── superfícies ──────────────────────────────────────────────────────────
-
-/** O painel branco de 22 de raio com borda fina (V2Panel). */
 export function Panel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useColors()
-  return (
-    <View style={[styles.panel, { backgroundColor: c.surface, borderColor: c.borderHairline }, style]}>{children}</View>
-  )
+  return <View style={[styles.panel, { backgroundColor: c.surface, borderColor: c.borderHairline }, style]}>{children}</View>
 }
 
 export function Divider() {
   const c = useColors()
-  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.borderSubtle }} />
+  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.borderHairline }} />
 }
 
-// ── ações ────────────────────────────────────────────────────────────────
-
-/** Botão de 48 de altura: preto (primário) ou cinza (V2Button). */
-export function Button({ label, onPress, primary = false, disabled = false }: { label: string; onPress?: () => void; primary?: boolean; disabled?: boolean }) {
+export function Button({ label, onPress, primary = false, disabled = false }: {
+  label: string; onPress?: () => void; primary?: boolean; disabled?: boolean
+}) {
   const c = useColors()
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        { backgroundColor: primary ? c.inkStrong : c.surfaceMuted, opacity: pressed ? 0.75 : 1 },
-      ]}>
-      <Txt t="button" color={disabled ? 'textDisabled' : primary ? 'onInkStrong' : 'textPrimary'}>{label}</Txt>
-    </Pressable>
+    <MotionPressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled}
+      onPress={onPress} style={[styles.button, { backgroundColor: primary && !disabled ? c.iris : c.surfaceMuted }]}>
+      <Txt t="button" color={disabled ? 'textDisabled' : primary ? 'onIris' : 'iris'} style={{ textAlign: 'center' }}>{label}</Txt>
+    </MotionPressable>
   )
 }
 
-/** Link verde de texto ("Planos ›", "Por quê ›"). */
-export function TextAction({ label, onPress }: { label: string; onPress?: () => void }) {
+export function TextAction({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, minHeight: 32, justifyContent: 'center' })}>
-      <Txt t="smallStrong" color="emeraldDark">{label}</Txt>
-    </Pressable>
+    <MotionPressable accessibilityRole="button" onPress={onPress} style={styles.textAction}>
+      <Txt t="button" color="iris" style={{ textAlign: 'right' }}>{label}</Txt>
+    </MotionPressable>
+  )
+}
+
+export function IconButton({ label, icon, onPress }: { label: string; icon: IconName; onPress: () => void }) {
+  const c = useColors()
+  return (
+    <MotionPressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+      style={[styles.iconButton, { backgroundColor: c.surfaceMuted }]}>
+      <Icon name={icon} size={20} color={c.iris} />
+    </MotionPressable>
   )
 }
 
 export function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
   return (
     <View style={styles.sectionHeader}>
-      <Txt t="subtitle" style={{ flex: 1 }}>{title}</Txt>
-      {action ? <TextAction label={action} onPress={onAction} /> : null}
+      <Txt t="subtitle" accessibilityRole="header" style={{ flex: 1 }}>{title}</Txt>
+      {action && onAction ? <TextAction label={action} onPress={onAction} /> : null}
     </View>
   )
 }
 
-// ── dados ────────────────────────────────────────────────────────────────
-
 export function ProgressTrack({ progress, color }: { progress: number; color?: string }) {
-  const c = useColors()
+  const { colors, valuesHidden } = useTheme()
   const p = Math.max(0, Math.min(1, progress))
   return (
-    <View style={[styles.track, { backgroundColor: c.surfaceMuted }]}>
-      <View style={{ width: `${p * 100}%`, height: '100%', backgroundColor: color ?? c.emerald, borderRadius: radius.xs }} />
+    <View accessible={false} style={[styles.track, { backgroundColor: colors.surfaceMuted }]}>
+      <View style={{ width: valuesHidden ? '0%' : `${p * 100}%`, height: '100%', backgroundColor: color ?? colors.iris, borderRadius: radius.xs }} />
     </View>
   )
 }
 
 export type RowState = 'plain' | 'pending' | 'paid' | 'received' | 'late'
 
-/** Linha de dinheiro: monograma, título, subtítulo e valor (MoneyRow do Android). */
-export function MoneyRow({ title, subtitle, value, income = false, state = 'plain', onPress }: {
-  title: string; subtitle?: string; value: string; income?: boolean; state?: RowState; onPress?: () => void
+export function MoneyRow({ title, subtitle, cents, transfer, dateMark, category, state = 'plain', onPress }: {
+  title: string
+  subtitle?: string
+  cents: number
+  transfer?: boolean
+  dateMark?: { day: string; weekday: string }
+  category?: { icon: IconName; color: string; background: string }
+  state?: RowState
+  onPress?: () => void
 }) {
-  const c = useColors()
-  const mono = title.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase()
-  const done = state === 'paid' || state === 'received'
-  return (
-    <Pressable accessibilityRole={onPress ? 'button' : undefined} onPress={onPress} disabled={!onPress} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
-      <View style={[styles.mono, { backgroundColor: income ? c.emeraldSoftBg : c.surfaceMuted }]}>
-        <Txt t="smallStrong" color={income ? 'emeraldDark' : 'textStrong'}>{mono}</Txt>
+  const { colors: c, valuesHidden } = useTheme()
+  const income = cents > 0 && !transfer
+  const amount = (income ? '+ ' : '') + brl(cents)
+  const contents = (
+    <>
+      {dateMark ? (
+        <View style={[styles.mono, { backgroundColor: c.surfaceMuted }]} accessible={false}>
+          <Txt t="label" color="textMuted">{dateMark.weekday}</Txt>
+          <Txt t="titleSmall">{dateMark.day}</Txt>
+        </View>
+      ) : (
+        <View style={[styles.mono, { backgroundColor: category?.background ?? c.irisSoft }]} accessible={false}>
+          <Icon name={category?.icon ?? icons.wallet} color={category?.color ?? c.iris} size={18} />
+        </View>
+      )}
+      <View style={styles.rowText}>
+        <Txt t="titleSmall">{title}</Txt>
+        {subtitle ? <Txt t="small" color={state === 'late' ? 'error' : 'textMuted'}>{subtitle}</Txt> : null}
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Txt t="titleSmall" numberOfLines={1} color={done ? 'textMuted' : 'textPrimary'}>{title}</Txt>
-        {subtitle ? <Txt t="small" color={state === 'late' ? 'roseDark' : 'textMuted'} numberOfLines={1}>{subtitle}</Txt> : null}
-      </View>
-      <Txt t="bodyStrong" color={income ? 'emeraldDark' : done ? 'textMuted' : 'textPrimary'} style={styles.num}>
-        {income ? '+ ' : ''}{value}
+      <Txt t="bodyStrong" financial color={income ? 'income' : 'textPrimary'} style={styles.rowAmount}>
+        {amount}
       </Txt>
-    </Pressable>
+      {onPress ? <Icon name={icons.chevron} size={13} color={c.textMuted} /> : null}
+    </>
   )
+  return onPress ? (
+    <MotionPressable accessibilityRole="button"
+      accessibilityLabel={[title, subtitle, valuesHidden ? 'valor oculto' : amount].filter(Boolean).join(', ')}
+      onPress={onPress} style={styles.row}>{contents}</MotionPressable>
+  ) : <View style={styles.row}>{contents}</View>
 }
 
-export function Badge({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'good' | 'warn' | 'bad' }) {
+export function Badge({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'accent' | 'warn' | 'bad' }) {
   const c = useColors()
-  const bg = { neutral: c.surfaceMuted, good: c.emeraldSoftBg, warn: c.amberSoftBg, bad: c.roseSoftBg }[tone]
-  const fg = ({ neutral: 'textStrong', good: 'emeraldDark', warn: 'amberDark', bad: 'roseDark' } as const)[tone]
-  return (
-    <View style={[styles.badge, { backgroundColor: bg }]}>
-      <Txt t="smallStrong" color={fg}>{label}</Txt>
-    </View>
-  )
+  const bg = { neutral: c.surfaceMuted, accent: c.irisSoft, warn: c.warningSoft, bad: c.errorSoft }[tone]
+  const fg = ({ neutral: 'textSecondary', accent: 'iris', warn: 'warning', bad: 'error' } as const)[tone]
+  return <View style={[styles.badge, { backgroundColor: bg }]}><Txt t="label" color={fg}>{label}</Txt></View>
 }
 
-export function EmptyState({ text, action, onAction }: { text: string; action?: string; onAction?: () => void }) {
+export function EmptyState({ text, detail, action, onAction }: { text: string; detail?: string; action?: string; onAction?: () => void }) {
   return (
-    <Panel style={{ alignItems: 'flex-start', gap: 8 }}>
-      <Txt t="support" color="textSecondary">{text}</Txt>
-      {action ? <TextAction label={action} onPress={onAction} /> : null}
+    <Panel style={styles.state}>
+      <Txt t="titleSmall">{text}</Txt>
+      {detail ? <Txt t="support" color="textSecondary">{detail}</Txt> : null}
+      {action && onAction ? <TextAction label={action} onPress={onAction} /> : null}
     </Panel>
   )
 }
 
+export function ErrorState({ title, detail, retry }: { title: string; detail: string; retry: () => void }) {
+  const c = useColors()
+  return (
+    <Panel style={styles.state}>
+      <Icon name={icons.warning} color={c.error} />
+      <Txt t="subtitle" accessibilityRole="alert">{title}</Txt>
+      <Txt t="support" color="textSecondary">{detail}</Txt>
+      <Button primary label="Tentar de novo" onPress={retry} />
+    </Panel>
+  )
+}
+
+export function LoadingState() {
+  const c = useColors()
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel="Carregando seus dados" style={styles.skeleton}>
+      <View style={[styles.skeletonLine, { width: '32%', height: 30, backgroundColor: c.surfaceMuted }]} />
+      <Panel style={{ gap: 14 }}>
+        <View style={[styles.skeletonLine, { width: '45%', backgroundColor: c.surfaceMuted }]} />
+        <View style={[styles.skeletonLine, { width: '72%', height: 50, backgroundColor: c.surfaceMuted }]} />
+        <View style={[styles.skeletonLine, { width: '34%', backgroundColor: c.surfaceMuted }]} />
+      </Panel>
+      <Panel style={{ gap: 18 }}>
+        {['94%', '78%', '86%'].map((width) => (
+          <View key={width} style={[styles.skeletonLine, { width: width as `${number}%`, height: 34, backgroundColor: c.surfaceMuted }]} />
+        ))}
+      </Panel>
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
+  amount: { fontVariant: ['tabular-nums'] },
   panel: { borderRadius: radius.panel, borderWidth: StyleSheet.hairlineWidth, padding: space.panel },
-  button: { minHeight: 48, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', minHeight: 36, marginBottom: 8 },
-  track: { height: 8, borderRadius: radius.xs, overflow: 'hidden', marginTop: 6, marginBottom: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
-  mono: { width: 40, height: 40, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
-  num: { fontVariant: ['tabular-nums'] },
-  badge: { borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4, alignSelf: 'flex-start' },
+  button: { minHeight: 48, borderRadius: radius.pill, paddingHorizontal: 18, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
+  textAction: { minHeight: 44, justifyContent: 'center', flexShrink: 1 },
+  iconButton: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginBottom: 8, gap: 10 },
+  track: { height: 6, borderRadius: radius.xs, overflow: 'hidden', marginVertical: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.row, minHeight: 62, paddingVertical: 9 },
+  rowText: { flex: 1, gap: 3 },
+  rowAmount: { flexShrink: 1, maxWidth: '43%', textAlign: 'right' },
+  mono: { width: 42, height: 42, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
+  badge: { borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5, alignSelf: 'flex-start' },
+  state: { alignItems: 'flex-start', gap: 8 },
+  skeleton: { flex: 1, padding: space.screen, paddingTop: 90, gap: space.section },
+  skeletonLine: { height: 14, borderRadius: radius.sm },
 })
