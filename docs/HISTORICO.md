@@ -7,6 +7,31 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS, Fase 5 · Início (30/11/2026, `main`).**
+O que entrou está em `planning-ios.md` › Fase 5 › Implementação. Decisões e causas:
+- **Dispensa no formato do Android, não numa tabela nova.** O backup do Android já traz os avisos
+  (`avisos`, guardados em `meta.preservado` desde o web). Usar os mesmos ids (`conta-<id>-<mês>`,
+  `limite-<categoria>-<mês>`, `fixo-<estabelecimento>`, `coach:v2:...`) e o mesmo registro faz a
+  dispensa ir e voltar entre os aparelhos sem migração do SQLite nem do IndexedDB.
+- **Coach do Início é o `HomeCoach`, não o `BehaviorCoach`.** O plano citava o `BehaviorCoach`,
+  mas o Início do Android usa a regra 9 (`HomeCoach`: 1,6 vez a média dos três meses anteriores);
+  o outro alimenta notificações antigas.
+- **Fechamento do mês só com o resumo.** Os quatro passos do Android dependem de sugestão de
+  limite e de meta recomendada, que são da Fase 8. O cartão aparece do dia 1 ao 7 com o resumo,
+  a maior diferença e a cobrança que não veio.
+- **Gráfico:** Semana mostra só o realizado; Mês inclui o previsto até o fim do mês (barra mais
+  clara), para o mês não parecer sobrando antes das contas; 3 meses e Ano usam o fluxo do mês
+  (`monthTotals`), os mesmos números da visão do ano do Android.
+- **`brl0` arredonda meio real para o par**, como o `NumberFormat` do Java: a frase da visão do ano
+  entra no golden e precisa ser igual.
+- **Validado:** web 144 testes (27 novos em `tests/home.test.ts`), iOS 39 (dispensa no SQLite
+  sobrevive a reabrir e sai no backup; o Início calcula nos seis backups do Kotlin com o mesmo
+  livre), `tsc` e lint nos dois, `export:ios`. No navegador (390 px, demonstração, claro e escuro):
+  dispensar um aviso, recarregar e ele não voltar; "Mostrar os dispensados"; pagar a conta de luz
+  pela semana, Desfazer e Reabrir; "Tornar fixo"; os quatro períodos do gráfico; a conta do livre
+  aberta. **Não validado:** nada no iPhone; o golden com a visão do ano (o Kotlin não roda aqui:
+  sem acesso ao SDK do Android); backup real do celular com avisos dispensados no Android.
+
 **FinAI iOS, Fase 4 · Contas e cartões, a Carteira (30/11/2026, branch `claude/practical-fermat-t1pu6c`).**
 O que entrou está em `planning-ios.md` › Fase 4 › Implementação. Decisões e causas:
 - **Nome como identidade, registro como detalhe.** Trocar `contaOrigem` por um id exigiria migrar

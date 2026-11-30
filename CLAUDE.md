@@ -109,6 +109,14 @@ Apple ID grátis. Sem EAS.
   `s.contas, s.transacoes, s.dividas` direto.** Pagar fatura grava `pagoCom`. SQLite e IndexedDB
   na versão 2. Conferido: 117 testes web, 31 iOS, telas e gravações no navegador (390 px).
   **Não validado:** nada no iPhone; a ida e volta de um backup pelo Android (perde tipos e dias).
+- **Fase 5, Início (30/11):** motor em `web/src/domain/home.ts` (compartilhado): saldo hoje ·
+  menor saldo · depois do salário, gráfico Semana · Mês · 3 meses · Ano, visão do ano, próximos
+  compromissos com pagar/reabrir, conta fixa, coach, fechamento do mês e o "Para você saber"
+  (portas de `HomeWeek`, `HomeCoach`, `YearOverview`, `RecurringSuggestions`, `InboxCatalog`).
+  **A dispensa de aviso fica em `meta.preservado.avisos`, no formato do Android** (vai e volta no
+  backup). Conferido: 144 testes web, 39 iOS, telas e ações no navegador (390 px, claro e escuro).
+  **Pendente:** regerar os golden no PC para a visão do ano entrar na comparação (o Kotlin já grava;
+  aqui não há SDK do Android); nada no iPhone.
 
 ## Regras que continuam valendo
 

@@ -107,3 +107,14 @@ Carteira, compromissos, orçamento, metas e os lançamentos já existentes leem 
   fora do livre. Conta ou cartão vindo do Android sem registro aparece derivado.
 - **Dados:** SQLite versão 2 (`contasBancarias`, `cartoes`). No backup, a chave `web.carteira`
   (o Android ignora; ao voltar de lá, os tipos e os dias informados se perdem).
+
+## Início (Fase 5)
+
+- **O que mostra:** saudação, o livre (tocar abre a conta, com a estimativa do dia a dia à parte),
+  saldo hoje · menor saldo · depois do salário, "Para você saber", entradas e saídas por Semana,
+  Mês, 3 meses e Ano, próximos compromissos (Pagar, Recebi, Reabrir), cartões e objetivos com ritmo.
+- **Regras** em `../web/src/domain/home.ts`; números da tela em `src/state/home-model.ts` (sem React,
+  testado no Node); hook e dispensa em `src/state/home.ts`; peças em `src/components/home.tsx`.
+- **Dispensa:** `meta.preservado.avisos`, no formato do Android. Dispensado só volta se piorar;
+  "Não é fixo", coach e fechamento não voltam. "Mostrar os dispensados" desfaz as dispensas.
+

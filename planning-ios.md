@@ -18,7 +18,8 @@ seção 4 diz o que fazemos no lugar.
 | 2 · Dados locais e migração do Android | feita (29/11); conferida no Node e no navegador, falta no iPhone |
 | 3 · Sistema visual Liquid Glass e navegação | implementada (29/11). Revisão de 30/11 implementada e conferida no navegador. Novo aceite no iPhone pendente |
 | 4 · Contas e cartões (Carteira) | implementada (30/11); conferida no Node e no navegador, falta no iPhone. D7 aguarda sua confirmação |
-| 5 – 14 | não começadas; decisões do design respondidas (seção 5) |
+| 5 · Início | implementada (30/11); conferida no Node e no navegador, falta no iPhone. O cenário golden da visão do ano precisa ser regerado no PC (Gradle) |
+| 6 – 14 | não começadas; decisões do design respondidas (seção 5) |
 
 ## 1. Decisões (não reabra sem pedir)
 
@@ -347,6 +348,38 @@ com ritmo (porta de `GoalRhythm`); **"Para você saber"** com os avisos (porta d
 `AlertCalculator`, dispensado não volta), o coach (`BehaviorCoach`), a sugestão de conta fixa
 (`RecurringSuggestions`) e o que há para confirmar (D3); fechamento do mês do dia 1 ao 7.
 **Pronto quando:** os números batem com o Android no mesmo backup e um aviso dispensado não volta.
+
+Implementação (30/11):
+- **Motor** (`web/src/domain/home.ts`, compartilhado com o web): `homeBalances` (saldo hoje, menor
+  saldo, depois do salário, contas até a renda e a estimativa do dia a dia à parte), `homeWeek`
+  (porta de `HomeWeek`: 7 dias pela data de vencimento, conta paga continua para reabrir),
+  `periodFlow` (Semana e Mês pelos movimentos da Agenda; 3 meses e Ano pelo fluxo do mês),
+  `yearOverview` e `categoryTrends` (porta de `YearOverview`), `fixedSuggestions` (porta de
+  `RecurringSuggestions`), `homeCoach` (porta de `HomeCoach`, a regra do Início do Android; o
+  `BehaviorCoach` antigo não foi portado), `monthClosing` (o resumo de `MonthClosing`: entrou,
+  saiu, sobrou contra a média, maiores diferenças, cobrança que não veio) e o catálogo do
+  "Para você saber" (`inboxItems`, `visibleInbox`, `dismissInbox`, portas de `InboxCatalog` e
+  `InboxRules`, com os mesmos ids). `goalRhythm` já existia. Comando novo: `makeRecurring`
+  ("Tornar fixo"). Teste: `web/tests/home.test.ts`.
+- **Dispensa:** guardada em `meta.preservado.avisos`, no formato do `AvisoEntity` do Android. Vai
+  no backup e volta dele, e o Android lê a mesma dispensa (mesmos ids). Volta só se piorar
+  (atrasou ou o valor mudou mais de 20%); conta fixa recusada, coach e fechamento nunca voltam.
+  "Mostrar os dispensados" devolve todos menos o coach, como no Android.
+- **Tela** (`ios/src/app/(tabs)/index.tsx`, peças em `src/components/home.tsx`, números em
+  `src/state/home-model.ts`): saudação pela hora, o livre com a conta aberta ao tocar (fonte
+  Agenda e a estimativa à parte, que não muda o livre), a faixa saldo hoje · menor saldo · depois
+  do salário, "Para você saber" com selo "N para confirmar" e os três primeiros avisos à vista,
+  o gráfico de entradas e saídas por período, próximos compromissos com Pagar, Recebi e Reabrir
+  (fatura abre a folha Pagar fatura), cartões com a fatura fechada ou aberta, objetivos com o selo
+  de ritmo. Toda gravação passa pelo aviso com Desfazer.
+- **Golden:** `WebGoldenScenariosTest` passou a gravar `yearOverview` (meses, tendências e a frase).
+  Os arquivos em `web/tests/golden/` ainda são os da Fase 4: esta máquina não alcança o SDK do
+  Android. Até regerar no PC (`./gradlew testDebugUnitTest --tests "*WebGoldenScenariosTest*"`),
+  o teste da visão do ano só confere que ela calcula; depois de regerar, compara até o centavo.
+- **Fica para depois:** os quatro passos com ação do fechamento do mês do Android (lançar a
+  cobrança que faltou, aplicar limites, guardar a sobra, avisar a categoria) entram com Orçamento
+  e Metas (Fase 8); aviso de assinatura sem uso (Fase 8); "adiar" um aviso; o selo na barra de
+  abas.
 
 ### Fase 6 · Lançar e Transações — G
 
