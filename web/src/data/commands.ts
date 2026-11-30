@@ -8,7 +8,7 @@ import { type ISODate, type YM, addDays, addMonths, isValidDate, ymAtDay, ymOf }
 import { debtAfterPayment, installmentInMonth } from '../domain/cashflow'
 import { normalizeMerchant, type ImportItem } from '../domain/importer/analyze'
 import {
-  decodeOverrides, deleteFrom, deleteOnly, editFrom, editOnly, editSingle, encodeOverrides, isActiveIn, isRecurringSeries, laterSegments, startMonth,
+  decodeOverrides, deleteFrom, deleteOnly, editFrom, editOnly, editSingle, encodeOverrides, isActiveIn, isRecurringSeries, laterSegments, occurrenceFor, startMonth,
   type EditScope, type EntryChange,
 } from '../domain/series'
 import {
@@ -45,6 +45,8 @@ export interface EntryInput {
   conta: string
   contaDestino?: string | null
   recorrente?: boolean
+  /** Série com fim: o último mês em que se repete (só com `recorrente`). */
+  recorrenteAte?: YM | null
   origem?: string
 }
 
@@ -53,6 +55,7 @@ export function addEntry(d: Draft, input: EntryInput): Transacao {
   need(Number.isSafeInteger(input.valorCentavos) && input.valorCentavos > 0, 'O valor precisa ser maior que zero.')
   need(isValidDate(input.data), 'A data não é válida.')
   need(input.conta.trim(), 'Escolha a conta.')
+  if (input.recorrente && input.recorrenteAte) need(input.recorrenteAte >= ymOf(input.data), 'A repetição precisa terminar depois do primeiro mês.')
   const account = findAccount(d.s, input.conta)
   if (input.tipo === TIPO.Gasto && account && !accountAllows(account, input.categoria)) {
     throw new Error(`${account.nome} é vale-refeição: só paga ${(account.categoriasPermitidas.length ? account.categoriasPermitidas : VR_DEFAULT_CATEGORIES).join(', ')}.`)
@@ -65,6 +68,7 @@ export function addEntry(d: Draft, input: EntryInput): Transacao {
     data: input.data, descricao: input.descricao.trim() || input.categoria, valorCentavos: input.valorCentavos,
     categoria: input.tipo === TIPO.Transferencia ? 'Transferência' : input.categoria, contaOrigem: input.conta.trim(), tipo: input.tipo,
     contaDestino: input.tipo === TIPO.Transferencia ? input.contaDestino!.trim() : null, recorrente: !!input.recorrente && input.tipo !== TIPO.Transferencia,
+    recorrenteAte: input.recorrente && input.recorrenteAte ? input.recorrenteAte : null,
     origem: input.origem ?? 'manual',
   }))
   touchAccount(d, input.conta)
@@ -235,6 +239,32 @@ export function makeRecurring(d: Draft, id: number, expectedRev?: number | null)
   need(stored.tipo === TIPO.Gasto && stored.faturaId == null && stored.compraId == null, 'Só um gasto avulso fora do cartão vira conta fixa.')
   need(!stored.recorrente, 'Esse lançamento já se repete todo mês.')
   return d.put('transacoes', { ...stored, recorrente: true })
+}
+
+/** "Lançamentos parecidos passam a usar esta categoria": a regra do estabelecimento (Android: `aprenderCategoria`). */
+export function learnCategory(d: Draft, descricao: string, categoria: string) {
+  // Item de compra parcelada: a regra é do lugar, sem o " · parcela 3/12".
+  const key = normalizeMerchant(descricao.replace(/\s·\sparcela\s\d+\/\d+$/, ''))
+  if (key.length >= 3) d.put('regras', { id: key, categoria, rev: 0 })
+}
+
+export interface RecategorizeInput { id: number; rev?: number | null; month?: YM; scope?: EditScope | null; categoria: string; aprender: boolean }
+
+/**
+ * Muda só a categoria (série com o alcance pedido, item de fatura no próprio item) e, se pedido,
+ * ensina a regra para os próximos lançamentos do mesmo lugar.
+ */
+export function recategorize(d: Draft, input: RecategorizeInput): number {
+  const stored = d.expect<Transacao>('transacoes', input.id, input.rev, 'Esse lançamento')
+  need(stored.tipo === TIPO.Gasto, 'Só gasto tem categoria para mudar.')
+  need(input.categoria.trim(), 'Escolha a categoria.')
+  const month = input.month ?? ymOf(stored.data)
+  const occ = isRecurringSeries(stored) ? occurrenceFor(stored, month) : stored
+  need(occ, 'Esse mês não faz parte da recorrência.')
+  const change: EntryChange = { data: occ.data, valorCentavos: occ.valorCentavos, descricao: occ.descricao, categoria: input.categoria, contaOrigem: occ.contaOrigem }
+  const id = editEntry(d, { id: stored.id, rev: input.rev, month, scope: input.scope, change })
+  if (input.aprender) learnCategory(d, change.descricao, input.categoria)
+  return id
 }
 
 export interface DeleteInput { id: number; rev?: number | null; month?: YM; scope?: EditScope | null }
