@@ -7,6 +7,28 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS, Fase 6 · Lançar e Transações (30/11/2026, `main`).**
+O que entrou está em `planning-ios.md` › Fase 6 › Implementação. Decisões e causas:
+- **Duplicar abre o formulário preenchido** em vez de gravar uma cópia: dá para ajustar o valor e
+  a data antes do sim, e não precisou de comando novo.
+- **Compra parcelada numa linha só.** Como no Android, cada parcela é um item com a data da compra,
+  então uma compra em 13× virava 13 linhas no mesmo dia. A lista agrupa pelo `compraId`; os totais
+  não mudam (o consumo continua contando a compra no mês dela, como o `SpendingAnalysis`).
+- **Erro achado no navegador:** a prévia mostrava "primeira fatura 12/12, última 12/12" numa compra
+  em 13×; era o mesmo dia de dezembro em anos diferentes. A prévia passou a mostrar o ano.
+- **Regra aprendida sem o número da parcela:** `learnCategory` tira o " · parcela 2/3" antes de
+  normalizar, senão a regra ficaria presa àquela parcela.
+- **Frase pelo intérprete do web, não por um novo:** o `parseEntryPhrase` (`web/src/agent/interpret.ts`)
+  só importa o domínio, então entrou no iOS por um caminho `@agent/*` (tsconfig, Metro e Jest).
+- **Validado:** web 161 testes (17 novos em `tests/transactions.test.ts`), iOS 45 (cada tipo gravado
+  no SQLite sobrevive a reabrir e o desfazer volta; frase; regra aprendida), `tsc` e lint nos dois.
+  No navegador (390 px, demonstração), 20 conferências: saída pelo teclado com categoria sugerida e
+  Desfazer; frase "geladeira 3.900 em 13x no nubank crédito" preenchendo 13×; 24× pelo botão e não
+  passando de 24; a compra numa linha só; busca; mudar categoria aprendendo e o formulário sugerindo
+  a regra; excluir com "o livre passa de R$ 5.344,50 para R$ 5.380,40"; editar uma série pedindo o
+  alcance; filtro por cartão; excluir a compra inteira. **Não validado:** nada no iPhone (teclado
+  nativo, gestos da folha, Dynamic Type grande).
+
 **FinAI iOS, Fase 5 · Início (30/11/2026, `main`).**
 O que entrou está em `planning-ios.md` › Fase 5 › Implementação. Decisões e causas:
 - **Dispensa no formato do Android, não numa tabela nova.** O backup do Android já traz os avisos

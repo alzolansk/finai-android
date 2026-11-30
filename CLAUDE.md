@@ -117,6 +117,12 @@ Apple ID grátis. Sem EAS.
   backup). Conferido: 144 testes web, 39 iOS, telas e ações no navegador (390 px, claro e escuro).
   **Pendente:** regerar os golden no PC para a visão do ano entrar na comparação (o Kotlin já grava;
   aqui não há SDK do Android); nada no iPhone.
+- **Fase 6, Lançar e Transações (30/11):** folha "Novo lançamento" de verdade (frase pelo intérprete
+  do web em `@agent/*`, cartão de 1 a 24 parcelas, repetir por N meses, conta a pagar, efeito no livre,
+  Editar e Duplicar), Transações com busca, filtros e compra parcelada numa linha, detalhe com mudar
+  categoria aprendendo a regra e excluir com o efeito no livre. Motor em `web/src/domain/transactions.ts`;
+  comandos `recategorize`, `learnCategory`, `addEntry` com `recorrenteAte`. Conferido: 161 testes web,
+  45 iOS, o roteiro inteiro no navegador. **Não validado:** nada no iPhone.
 
 ## Regras que continuam valendo
 

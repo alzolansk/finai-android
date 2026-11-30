@@ -19,7 +19,8 @@ seção 4 diz o que fazemos no lugar.
 | 3 · Sistema visual Liquid Glass e navegação | implementada (29/11). Revisão de 30/11 implementada e conferida no navegador. Novo aceite no iPhone pendente |
 | 4 · Contas e cartões (Carteira) | implementada (30/11); conferida no Node e no navegador, falta no iPhone. D7 aguarda sua confirmação |
 | 5 · Início | implementada (30/11); conferida no Node e no navegador, falta no iPhone. O cenário golden da visão do ano precisa ser regerado no PC (Gradle) |
-| 6 – 14 | não começadas; decisões do design respondidas (seção 5) |
+| 6 · Lançar e Transações | implementada (30/11); conferida no Node e no navegador, falta no iPhone (P3: fluidez e teclado) |
+| 7 – 14 | não começadas; decisões do design respondidas (seção 5) |
 
 ## 1. Decisões (não reabra sem pedir)
 
@@ -397,6 +398,33 @@ Implementação (30/11):
   mostrando o efeito no livre.
 **Pronto quando:** cada tipo de lançamento aparece certo no Início, em Transações e no Fluxo, e o
 desfazer volta os três.
+
+Implementação (30/11):
+- **Motor** (`web/src/domain/transactions.ts`, compartilhado): `listTransactions` (busca sem acento,
+  tipo, conta ou cartão, que também acha a conta de destino, categoria e período; série recorrente
+  uma vez por mês até hoje, com o mês da ocorrência; item de cartão pela data da compra; compra
+  parcelada numa linha só com o total; totais sem transferência, aporte e ajuste; grupos por dia),
+  `suggestCategory` (a regra que você ensinou antes da lista de estabelecimentos), `occurrence`,
+  `entryKind`, `purchaseItems`. Comandos novos: `learnCategory` e `recategorize` (só a categoria,
+  com alcance na série, e a regra se pedida); `addEntry` aceita `recorrenteAte` (repetir por alguns
+  meses). Teste: `web/tests/transactions.test.ts`, com o critério da fase (saída, entrada,
+  transferência, série, cartão em 13× e 24×, conta a pagar: aparecem em Transações, no Fluxo e no
+  Início, e o desfazer volta os três).
+- **Folha "Novo lançamento"** (`ios/src/app/lancar.tsx`): saída, entrada e transferência; frase
+  ("35,90 de farmácia hoje no pix") pelo `parseEntryPhrase` do web (caminho `@agent/*`), que só
+  preenche os campos; teclado de valor; categoria sugerida enquanto digita a descrição; conta ou
+  cartão; cartão de à vista a 24× (botões de mais e menos e atalhos), com o valor da parcela e a
+  primeira e a última fatura; data (hoje, ontem ou digitada); "já saiu" ou "vou pagar" (conta a
+  pagar ou a receber); Repetir (uma vez, todo mês, por N meses); efeito no livre antes do sim;
+  Desfazer depois. A mesma folha abre para Editar (com "só esta" ou "esta e as próximas") e Duplicar.
+- **Transações** (`(tabs)/transacoes.tsx`, folha `filtros.tsx`): busca, período, filtros com selo
+  e "Limpar filtros", totais, grupos por dia com o gasto do dia, selos Repetição, Importado e Cartão.
+- **Detalhe** (`lancamento.tsx`): o que é o lançamento, Editar, Mudar categoria (com "lançamentos
+  parecidos passam a usar esta categoria"), Duplicar e Excluir com o efeito no livre; compra
+  parcelada exclui a compra inteira ou só a parcela e muda a categoria de todas.
+- **Fica para depois:** escolher a data num calendário (hoje é digitada: sem biblioteca nativa
+  nova no Expo Go); editar o valor ou o número de parcelas de uma compra parcelada (exclua e lance
+  de novo, ou Duplicar); P3 no iPhone (ordem e transições comparadas com o Android).
 
 ### Fase 7 · Planejar › Fluxo e simulador — G
 
