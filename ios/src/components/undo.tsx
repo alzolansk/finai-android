@@ -11,7 +11,8 @@ import { errorMessage, useApp } from '@/state/app'
 import { useTheme } from '@/theme/theme'
 import { radius } from '@/theme/type'
 
-export function UndoBar() {
+/** `inner`: em página sem a barra de abas (Carteira, conta, cartão). */
+export function UndoBar({ inner = false }: { inner?: boolean }) {
   const { reducedMotion, valuesHidden } = useTheme()
   const insets = useSafeAreaInsets()
   const last = useApp((s) => s.lastAction)
@@ -31,7 +32,7 @@ export function UndoBar() {
   return (
     <Animated.View key={last.id} pointerEvents="box-none"
       entering={reducedMotion ? FadeIn.duration(160) : FadeInUp.duration(220)} exiting={FadeOut.duration(160)}
-      style={[styles.wrap, { bottom: insets.bottom + NAV_BAR_HEIGHT + NAV_BOTTOM_GAP + 10 }]}>
+      style={[styles.wrap, { bottom: insets.bottom + (inner ? 12 : NAV_BAR_HEIGHT + NAV_BOTTOM_GAP + 10) }]}>
       <GlassSurface strong corner={radius.lg} elevated style={styles.bar}>
         <Txt t="support" accessibilityLiveRegion="polite" style={{ flex: 1 }}>
           {error ? (valuesHidden ? 'Não foi possível desfazer.' : error) : (valuesHidden ? 'Alteração salva.' : `${last.resumo} · salvo`)}

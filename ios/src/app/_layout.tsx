@@ -42,11 +42,18 @@ function Gate() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="carteira" />
+          <Stack.Screen name="conta" />
+          <Stack.Screen name="cartao" />
           <Stack.Screen name="lancar" options={sheetOptions} />
           <Stack.Screen name="simular" options={sheetOptions} />
           <Stack.Screen name="lancamento" options={sheetOptions} />
           <Stack.Screen name="filtros" options={sheetOptions} />
           <Stack.Screen name="importar" options={sheetOptions} />
+          <Stack.Screen name="transferir" options={sheetOptions} />
+          <Stack.Screen name="pagar-fatura" options={sheetOptions} />
+          <Stack.Screen name="conferir-saldo" options={sheetOptions} />
+          <Stack.Screen name="editar-conta" options={sheetOptions} />
+          <Stack.Screen name="editar-cartao" options={sheetOptions} />
         </Stack>
       ) : (
         <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', padding: 20 }}>

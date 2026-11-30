@@ -77,6 +77,12 @@ export const icons = {
   send: symbol('arrow.up.circle.fill', 'arrow_circle_up'),
   bank: symbol('building.columns', 'account_balance'),
   transfer: symbol('arrow.left.arrow.right', 'swap_horiz'),
+  card: symbol('creditcard', 'credit_card'),
+  cash: symbol('banknote', 'payments'),
+  meal: symbol('fork.knife', 'restaurant'),
+  invest: symbol('chart.line.uptrend.xyaxis', 'monitoring'),
+  edit: symbol('pencil', 'edit'),
+  scale: symbol('checkmark.circle', 'check_circle'),
 }
 
 export function Panel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {

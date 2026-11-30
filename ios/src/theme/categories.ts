@@ -18,6 +18,9 @@ const categories = {
   Receita: { color: '#0E8F78', icon: symbol('arrow.down.left', 'south_west') },
   Transferencia: { color: '#7D808C', icon: symbol('arrow.left.arrow.right', 'swap_horiz') },
   Investimento: { color: '#2E6BE6', icon: symbol('chart.line.uptrend.xyaxis', 'monitoring') },
+  Fatura: { color: '#6E62F0', icon: symbol('creditcard', 'credit_card') },
+  Conta: { color: '#7D808C', icon: symbol('doc.text', 'description') },
+  'Vale-refeição': { color: '#D9822B', icon: symbol('fork.knife', 'restaurant') },
 }
 
 export function categoryStyle(name: string) {

@@ -29,6 +29,27 @@ export function Choices<T extends string>({ label, options, selected, onChange, 
   )
 }
 
+/** Várias escolhas ao mesmo tempo (categorias do vale-refeição). */
+export function MultiChoices({ label, options, selected, onChange }: {
+  label: string; options: readonly string[]; selected: readonly string[]; onChange: (value: string[]) => void
+}) {
+  const c = useColors()
+  return (
+    <View accessibilityLabel={label} style={styles.group}>
+      {options.map((option) => {
+        const active = selected.includes(option)
+        return (
+          <MotionPressable key={option} accessibilityRole="checkbox" aria-checked={active} feedback="selection"
+            onPress={() => onChange(active ? selected.filter((x) => x !== option) : [...selected, option])}
+            style={[styles.chip, { backgroundColor: active ? c.irisSoft : c.surfaceMuted }]}>
+            <Txt t="button" color={active ? 'iris' : 'textSecondary'}>{option}</Txt>
+          </MotionPressable>
+        )
+      })}
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
   group: { flexDirection: 'row', flexWrap: 'wrap', gap: space.chip },
   chip: { minHeight: 44, paddingHorizontal: 9, paddingVertical: 5, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
