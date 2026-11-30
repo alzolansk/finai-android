@@ -69,7 +69,7 @@ compartilhado antes de gastar um build na nuvem.
 | `src/components/` | Painéis, valores, navegação, vidro, folhas, teclado de valor e aviso Desfazer. |
 | `src/data/` | SQLite: `schema.ts` (tabelas e migrações, nunca destrutivas, versão em `PRAGMA user_version`), `store.ts` (`SqliteStore`: ler, gravar uma ação numa transação, desfazer, substituir tudo), `sqlite.ts` (o `expo-sqlite`, um arquivo por espaço), `backup-files.ts` (escolher o backup em Arquivos e exportar pela folha de compartilhar). |
 | `src/state/app.ts` | Estado (Zustand): espaço aberto (base pessoal ou demonstração), snapshot em memória relido depois de cada gravação, `commit`, `undo`, última ação para o "Desfazer". |
-| `src/state/finance.ts` | Os números das telas, calculados pelo motor compartilhado sobre o snapshot. |
+| `src/state/finance.ts` | Os números das telas, calculados pelo motor compartilhado sobre o snapshot (o livre sempre pela visão `engine(s)`, sem vale e investimento). |
 | `../web/src/domain/` | **Motor compartilhado com o FinAI Web** (`@domain/*`): saldo, projeção, livre, séries, backup, importador. Não copie: importe. |
 | `../web/src/data/` | **Comandos compartilhados** (`@data/*`): `draft.ts` (rascunho, gravar e desfazer), `commands.ts` (as únicas funções que mudam dados), `demo.ts`. Nunca importe o `store.ts` de lá (é IndexedDB). O `metro.config.js` observa as duas pastas e resolve o `fflate` pelo `node_modules` daqui. |
 
@@ -94,3 +94,16 @@ O olho do Início oculta os valores nas telas. Em Perfil › Privacidade é poss
 proteção ao abrir o app. O app segue as opções Reduzir Movimento e Reduzir Transparência do iOS.
 As folhas de lançamento e simulação são prévias, e a conversa do Intelligence usa exemplos.
 Carteira, compromissos, orçamento, metas e os lançamentos já existentes leem a base aberta.
+
+## Carteira (Fase 4)
+
+- **Onde:** ícone da carteira no Início e Perfil › Contas e cartões. Páginas `carteira`, `conta` e
+  `cartao`; folhas `transferir`, `pagar-fatura`, `conferir-saldo`, `editar-conta`, `editar-cartao`.
+  Peças comuns (gravar e fechar a folha, efeito no livre, valor pelo teclado) em
+  `src/components/wallet.tsx`.
+- **Regras** em `../web/src/domain/wallet.ts` e nos comandos compartilhados: tipo de conta (corrente,
+  dinheiro, vale-refeição, investimento), cartão com fechamento e vencimento (sem limite), a fatura
+  de cada compra pelo fechamento, faturas paga/fechada/aberta/prevista, parceladas, e o que fica
+  fora do livre. Conta ou cartão vindo do Android sem registro aparece derivado.
+- **Dados:** SQLite versão 2 (`contasBancarias`, `cartoes`). No backup, a chave `web.carteira`
+  (o Android ignora; ao voltar de lá, os tipos e os dias informados se perdem).

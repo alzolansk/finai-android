@@ -17,7 +17,8 @@ seção 4 diz o que fazemos no lugar.
 | 1 · Primeiro app instalado | não começada (depende de você instalar o `.ipa`) |
 | 2 · Dados locais e migração do Android | feita (29/11); conferida no Node e no navegador, falta no iPhone |
 | 3 · Sistema visual Liquid Glass e navegação | implementada (29/11). Revisão de 30/11 implementada e conferida no navegador. Novo aceite no iPhone pendente |
-| 4 – 14 | não começadas; decisões do design respondidas (seção 5) |
+| 4 · Contas e cartões (Carteira) | implementada (30/11); conferida no Node e no navegador, falta no iPhone. D7 aguarda sua confirmação |
+| 5 – 14 | não começadas; decisões do design respondidas (seção 5) |
 
 ## 1. Decisões (não reabra sem pedir)
 
@@ -177,6 +178,12 @@ web/src/data/             comandos (as únicas funções que mudam dados) e o Dr
   buscar taxa na internet.
 - **D6 · Android: as funções novas ficam só no iOS e no web por agora.** O backup carrega os
   campos novos sem o Android perder nada ao importar e reexportar.
+- **D7 · Vale-refeição: fora do saldo em conta e do livre, como a reserva.** *Proposta da
+  implementação da Fase 4 (30/11), a confirmar.* O livre é o dinheiro que serve para qualquer
+  gasto; o saldo do vale só paga as categorias permitidas, então contá-lo faria o livre prometer
+  o que não pode ser gasto. O saldo do vale aparece à parte na Carteira, a recarga entra todo mês
+  na própria conta e o gasto pago com ele não mexe no livre. Se preferir o vale dentro do livre,
+  a troca é uma linha (`outsideFree` em `web/src/domain/wallet.ts`).
 
 ## 6. O que precisa de arquitetura dedicada
 
@@ -299,6 +306,36 @@ Segue D1, D5 e D6.
   compras parceladas). Folhas Pagar fatura (com "o livre não muda") e Transferir.
 **Pronto quando:** um backup do Android abre com as contas e cartões que ele tinha, os números
 de sempre não mudam, e uma compra feita depois do fechamento cai na fatura seguinte.
+
+Implementação (30/11):
+- **Motor** (`web/src/domain/wallet.ts`, compartilhado com o web): `ContaBancaria` (tipo,
+  categorias e recarga do vale, rendimento informado) e `Cartao` (fechamento, vencimento, final)
+  como registros; o nome continua sendo a identidade, como no Android. Conta ou cartão sem
+  registro aparece **derivado** (conta corrente; cartão com os dias lidos das faturas), então o
+  backup do Android abre com o que tinha sem migração de dados e os seis cenários golden dão o
+  mesmo livre. `resolveInvoice` escolhe a fatura pela data de fechamento (compra até o dia do
+  fechamento entra nela, depois dele na seguinte, fatura paga não recebe compra); `cardInvoices`
+  dá paga, fechada, aberta e futura prevista; `cardInstallments`, as compras parceladas;
+  `spendable`/`engine`, a visão do livre sem as contas de vale e investimento (aporte sai do
+  livre, resgate volta); `walletBalances`, o saldo de cada conta.
+- **Comandos** (`web/src/data/commands.ts`): `saveAccount`, `saveCard` (renomear troca o nome nos
+  lançamentos, faturas e itens, numa ação só), `deleteAccount`, `deleteCard`; `addCardPurchase`
+  sem vencimento usa o fechamento; `payBill` grava de qual conta saiu (`pagoCom`, só iOS/web: o
+  saldo por conta deixa de jogar a fatura paga na principal); `addEntry` recusa no vale-refeição
+  categoria não permitida. `preview` (em `draft.ts`) calcula o "efeito no livre" sem gravar.
+- **Armazenamento:** SQLite versão 2 (tabelas `contasBancarias` e `cartoes`; a lista da versão 1
+  ficou fixa, antes vinha de `STORES`) e IndexedDB versão 2 no web. Backup: chave
+  `web.carteira` e `web.pagamentos`, que o Android ignora.
+- **Telas:** Carteira (saldo nas contas, reserva e vale à parte, faturas a pagar, contas,
+  cartões), conta (saldo, recarga ou rendimento, movimentos de 90 dias, Transferir, Conferir
+  saldo, Lançar), cartão (fatura aberta, a fechada para pagar, faturas com os itens ao tocar,
+  parceladas) e as folhas Transferir, Pagar fatura (com o efeito no livre calculado, não
+  presumido: pagar antes do vencimento que cai depois do livre muda o livre, e a folha diz),
+  Conferir saldo (teclado de centavos com sinal), Nova/Editar conta e Nova/Editar cartão.
+- **Fica para depois:** o botão Lançar da conta abre a prévia do formulário (que grava na Fase 6);
+  assinaturas não entram na fatura futura prevista (só parcelas já lançadas); um backup que passa
+  pelo Android volta sem os tipos de conta e os dias informados do cartão (o Android não guarda
+  chaves que não conhece); os dias do cartão reaparecem lidos das faturas.
 
 ### Fase 5 · Início — M
 

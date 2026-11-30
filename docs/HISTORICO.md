@@ -7,6 +7,36 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS, Fase 4 · Contas e cartões, a Carteira (30/11/2026, branch `claude/practical-fermat-t1pu6c`).**
+O que entrou está em `planning-ios.md` › Fase 4 › Implementação. Decisões e causas:
+- **Nome como identidade, registro como detalhe.** Trocar `contaOrigem` por um id exigiria migrar
+  todo lançamento e quebraria a paridade com o Android. O registro guarda só o que o nome não diz
+  (tipo, dias do cartão), e o que não tem registro é derivado na leitura (`wallet(s)`). Por isso
+  não houve migração de dados: o SQLite v2 só cria as tabelas.
+- **Passo publicado não muda:** a versão 1 do SQLite criava as tabelas a partir de `STORES`, que
+  cresceu nesta fase. A lista da v1 ficou fixa no `schema.ts` e um teste confere que toda tabela
+  do snapshot é criada por algum passo. O IndexedDB do web ganhou o mesmo cuidado.
+- **Fora do livre sem mexer no motor portado:** em vez de passar a lista de contas por todas as
+  funções do `cashflow.ts` (e mudar as assinaturas que o golden usa), `spendable` entrega ao motor
+  os lançamentos como ele deve vê-los: o que acontece dentro da reserva some, o aporte vira uma
+  saída como o aporte em meta (`objetivoId = -1`), o resgate vira entrada `extra` (nunca confundida
+  com salário). Sem conta fora do livre, devolve as mesmas listas.
+- **Dois erros achados nos testes:** (1) com a fatura do primeiro ciclo já paga, cada parcela
+  pulava a paga por conta própria e a 2 caía na mesma fatura da 1; agora o salto vale para a
+  compra inteira. (2) Depois de pagar a fatura atual antes de fechar, a tela dizia "nenhuma em
+  aberto" enquanto uma compra de hoje já iria para a seguinte; a "aberta" passou a ser a de
+  `resolveInvoice`, a mesma regra da compra.
+- **"O livre não muda" é calculado, não prometido:** a folha Pagar fatura usa `preview` (o
+  comando sobre uma cópia na memória). Na demonstração a fatura vence depois do fim da janela do
+  livre, então pagar hoje baixa o livre, e a folha diz isso.
+- **Validado:** web 117 testes (19 novos em `tests/wallet.test.ts`: ciclo, parcelas, fatura paga,
+  status das faturas, derivação nos seis golden, reserva, vale, `pagoCom`, renomear e desfazer,
+  backup), iOS 31 (migração de uma base v1 com dados, compra depois do fechamento, pagar e desfazer
+  no SQLite), `tsc` e lint nos dois. No navegador (390 px, demonstração): Carteira, cartão, conta
+  de vale e de investimento, Transferir para a reserva (livre de R$ 5.380,40 para R$ 4.880,40) com
+  Desfazer, Pagar fatura, Conferir saldo, Novo cartão com a prévia do ciclo. **Não validado:** nada
+  no iPhone; backup real do celular com faturas; a ida e volta pelo Android.
+
 **FinAI iOS, Fase 2 · Dados locais e migração do Android (29/11/2026, pasta `ios/`, `main`).**
 - **Comandos compartilhados, não copiados:** o `Draft` saiu do `web/src/data/store.ts` para
   `web/src/data/draft.ts`, junto com as regras de gravar (`runAction`) e de desfazer (`planUndo`, a

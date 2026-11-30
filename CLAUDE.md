@@ -5,7 +5,7 @@ O que construir e por quê está em `planning.md` (fases 0–7) e `planning-v2.m
 O histórico detalhado de cada entrega (causas de bugs, decisões, o que foi e não foi validado)
 está em `docs/HISTORICO.md`: consulte a seção do assunto antes de mexer numa área, não leia inteiro.
 
-## Estado atual (29/11/2026)
+## Estado atual (30/11/2026)
 
 App de finanças pessoais, **uso pessoal** (não vai para a Play Store; `RELEASE.md` e `play-store/`
 são só referência). Kotlin + Compose, Room **v22** (`FINAI_DB_VERSION`), `minSdk` 26, `targetSdk` 34.
@@ -101,6 +101,14 @@ Apple ID grátis. Sem EAS.
   demonstração e importar um backup do Android pela tela. **Não validado:** nada no iPhone (Expo Go
   e `.ipa`), a folha de compartilhar e o seletor de Arquivos nativos, backup real do celular.
   Bundle id `com.finai.app.ios` não muda nunca.
+- **Fase 4, Carteira (30/11):** contas com tipo e cartões com fechamento e vencimento em
+  `web/src/domain/wallet.ts` (compartilhado). Conta ou cartão sem registro aparece derivado, então
+  backup do Android abre igual e os golden não mudam. Compra cai na fatura pelo fechamento;
+  investimento e vale-refeição ficam fora do saldo em conta e do livre (D5; D7 ainda a confirmar).
+  **Todo número do livre no iOS e no web passa por `engine(s)`/`spendable(s)`, não por
+  `s.contas, s.transacoes, s.dividas` direto.** Pagar fatura grava `pagoCom`. SQLite e IndexedDB
+  na versão 2. Conferido: 117 testes web, 31 iOS, telas e gravações no navegador (390 px).
+  **Não validado:** nada no iPhone; a ida e volta de um backup pelo Android (perde tipos e dias).
 
 ## Regras que continuam valendo
 
@@ -128,8 +136,9 @@ Decisões do usuário e do projeto. Não reabra sem pedir.
 
 - `TransactionEntryFlowTest.transferRoomAndAgenda` (instrumentado) falha desde antes de 18/10.
 - `lintDebug` tem 5 erros antigos (`PathParser` restrito, BOM, `AnimatedContent`).
-- Saldo por conta: conta a pagar, fatura e parcela não guardam de qual conta saíram (iria exigir
-  uma coluna nova); hoje caem na conta principal, e a tela diz isso.
+- Saldo por conta: no Android, conta a pagar, fatura e parcela não guardam de qual conta saíram
+  (iria exigir uma coluna nova); caem na conta principal, e a tela diz isso. iOS e web gravam
+  `pagoCom` ao pagar.
 - Antecipação de salário que cruza o mês cria recebimento avulso; regenerar "Minha renda" depois
   disso não foi analisado.
 - Item de fatura pelo assistente só muda de categoria; valor e data, só pela fatura na Agenda.
