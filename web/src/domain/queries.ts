@@ -4,10 +4,11 @@
  */
 import { type ISODate, type YM, addDays, ymAdd, ymAtDay, ymDiff, ymEnd, ymOf } from './civil'
 import {
-  type FreeToSpend, type Movement, accountBalanceToday, balanceByAccount, freeToSpend, monthCashFlow, monthMovements, monthTotals,
+  type FreeToSpend, type Movement, accountBalanceToday, freeToSpend, monthCashFlow, monthMovements, monthTotals,
   project, settled, startMonthFor, variableProvision,
 } from './cashflow'
 import { isGoalContribution, transactionsInMonth } from './series'
+import { resolveInvoice, spendable, wallet, walletBalances } from './wallet'
 import { ADJUSTMENT_LABEL, DEBT_PAYMENT_CATEGORY, TIPO, type Conta, type Fatura, type Objetivo, type Snapshot, type Transacao } from './types'
 
 const SYSTEM_CATEGORIES = [DEBT_PAYMENT_CATEGORY, ADJUSTMENT_LABEL]
@@ -68,36 +69,20 @@ export function invoiceView(s: Snapshot, faturaId: number): InvoiceView | null {
 
 export const invoiceOfConta = (s: Snapshot, contaId: number) => s.faturas.find((f) => f.contaId === contaId) ?? null
 
+/** Os cartões: registrados e os das faturas (`wallet.ts`). */
 export function cardsOf(s: Snapshot): string[] {
-  const seen = new Map<string, string>()
-  for (const f of [...s.faturas].sort((a, b) => (a.vencimento > b.vencimento ? -1 : 1))) {
-    const k = f.referencia.trim().toLowerCase()
-    if (k && !seen.has(k)) seen.set(k, f.referencia.trim())
-  }
-  return [...seen.values()]
+  return wallet(s).cartoes.map((c) => c.nome)
 }
 
+/** As contas onde o dinheiro está, na ordem de uso (todas, inclusive vale e investimento). */
 export function accountsOf(s: Snapshot): string[] {
-  return s.meta.contasBancarias.length ? s.meta.contasBancarias : ['Conta principal']
+  const names = wallet(s).contas.map((c) => c.nome)
+  return names.length ? names : ['Conta principal']
 }
 
-/** A próxima fatura em aberto de um cartão: a que vence primeiro a partir de `from`. */
+/** O vencimento da fatura em que entra uma compra feita em `from` (pelo fechamento, quando o cartão tem os dias). */
 export function nextInvoiceDue(s: Snapshot, card: string, from: ISODate): ISODate | null {
-  const k = card.trim().toLowerCase()
-  const open = s.faturas
-    .filter((f) => f.referencia.trim().toLowerCase() === k && f.vencimento >= from && s.contas.find((c) => c.id === f.contaId)?.status !== 'pago')
-    .map((f) => f.vencimento).sort()
-  if (open.length) return open[0]
-  // Sem fatura aberta: o mesmo dia de vencimento da última, no próximo mês possível.
-  const last = s.faturas.filter((f) => f.referencia.trim().toLowerCase() === k).map((f) => f.vencimento).sort().pop()
-  if (!last) return null
-  const day = Number(last.slice(8, 10))
-  for (let i = 0; i < 3; i++) {
-    const m = ymAdd(ymOf(from), i)
-    const d = ymAtDay(m, Math.min(day, Number(ymEnd(m).slice(8, 10))))
-    if (d >= from) return d
-  }
-  return null
+  return resolveInvoice(s, card, from)?.vencimento ?? null
 }
 
 // ── estado de hoje ──────────────────────────────────────────────────────
@@ -111,12 +96,12 @@ export interface Overview {
 }
 
 export function overview(s: Snapshot, today: ISODate): Overview {
-  const accounts = accountsOf(s)
-  const split = balanceByAccount(s.contas, s.transacoes, s.dividas, today, accounts)
+  const v = spendable(s)
+  const w = walletBalances(s, today)
   return {
-    today, accountCents: accountBalanceToday(s.contas, s.transacoes, s.dividas, today),
-    free: freeToSpend(s.contas, s.transacoes, s.dividas, today, s.meta.margemCentavos),
-    accounts: split.shares, mainAccount: split.main,
+    today, accountCents: accountBalanceToday(v.contas, v.transacoes, v.dividas, today),
+    free: freeToSpend(v.contas, v.transacoes, v.dividas, today, s.meta.margemCentavos),
+    accounts: w.contas.filter((a) => a.noLivre).map((a) => ({ account: a.conta.nome, cents: a.cents })), mainAccount: w.principal,
   }
 }
 
@@ -158,10 +143,11 @@ export interface AgendaDay {
  */
 export function agenda(s: Snapshot, today: ISODate, from: ISODate, to: ISODate, extra: { date: ISODate; cents: number; label: string }[] = []): Map<ISODate, AgendaDay> {
   const days = new Map<ISODate, AgendaDay>()
+  const v = spendable(s)
   for (let d = from; d <= to; d = addDays(d, 1)) days.set(d, { date: d, movements: [], balanceCents: null, emAberto: [] })
-  const start = startMonthFor(s.transacoes, s.contas, today)
+  const start = startMonthFor(v.transacoes, v.contas, today)
   const months = ymDiff(start, ymOf(today)) + 1
-  const past = monthMovements(s.contas, s.transacoes, s.dividas, today, months, start, true).filter((m) => settled(m, today))
+  const past = monthMovements(v.contas, v.transacoes, v.dividas, today, months, start, true).filter((m) => settled(m, today))
   // Saldo histórico: acumulado do efetivado até cada dia.
   const deltas = new Map<ISODate, number>()
   for (const m of past) {
@@ -178,7 +164,7 @@ export function agenda(s: Snapshot, today: ISODate, from: ISODate, to: ISODate, 
     running += deltas.get(d) ?? 0
     if (d >= first) days.get(d)!.balanceCents = running
   }
-  const p = project(s.contas, s.transacoes, s.dividas, today, to >= today ? to : today, extra)
+  const p = project(v.contas, v.transacoes, v.dividas, today, to >= today ? to : today, extra)
   for (const m of p.movements) if (m.movedFrom && m.movedFrom < today) days.get(m.movedFrom)?.emAberto.push(m)
   if (to >= today) {
     for (const m of p.movements) days.get(m.date)?.movements.push(m)
@@ -192,7 +178,8 @@ export function agenda(s: Snapshot, today: ISODate, from: ISODate, to: ISODate, 
 
 /** Os próximos compromissos (saídas previstas) em ordem. */
 export function upcoming(s: Snapshot, today: ISODate, days: number, limit: number): Movement[] {
-  return project(s.contas, s.transacoes, s.dividas, today, addDays(today, days)).movements.filter((m) => m.cents < 0).slice(0, limit)
+  const v = spendable(s)
+  return project(v.contas, v.transacoes, v.dividas, today, addDays(today, days)).movements.filter((m) => m.cents < 0).slice(0, limit)
 }
 
 // ── o que mudou ─────────────────────────────────────────────────────────
@@ -245,8 +232,9 @@ export function explainChange(ref: FreeReference, s: Snapshot, free: FreeToSpend
   // Contribuição de cada item para o saldo do dia mais apertado de agora.
   const before = new Map(ref.items.map((i) => [i.key, i]))
   const now = new Map(free.movements.map((m) => [movementKey(m), m]))
-  const start = startMonthFor(s.transacoes, s.contas, today)
-  const settledNow = monthMovements(s.contas, s.transacoes, s.dividas, today, ymDiff(start, ymOf(today)) + 1, start, true).filter((m) => settled(m, today))
+  const v = spendable(s)
+  const start = startMonthFor(v.transacoes, v.contas, today)
+  const settledNow = monthMovements(v.contas, v.transacoes, v.dividas, today, ymDiff(start, ymOf(today)) + 1, start, true).filter((m) => settled(m, today))
   const linhas: ChangeLine[] = []
   const seen = new Set<string>()
   for (const m of settledNow) {
@@ -304,12 +292,13 @@ export interface SavingsCapacity {
 
 export function savingsCapacity(s: Snapshot, today: ISODate, free: FreeToSpend | null): SavingsCapacity {
   const current = ymOf(today)
-  const provision = variableProvision(s.contas, s.transacoes, s.dividas, today)
+  const v = spendable(s)
+  const provision = variableProvision(v.contas, v.transacoes, v.dividas, today)
   const average = provision?.monthlyAverageCents ?? 0
   const meses: { month: YM; cents: number }[] = []
   for (let i = 1; i <= 6; i++) {
     const m = ymAdd(current, i)
-    const flow = monthCashFlow(s.contas, s.transacoes, s.dividas, m, today)
+    const flow = monthCashFlow(v.contas, v.transacoes, v.dividas, m, today)
     const totals = monthTotals(flow)
     const aportes = [...flow.recorrentes, ...flow.avulsas].filter(isGoalContribution).reduce((a, t) => a + t.valorCentavos, 0)
     const known = flow.avulsas.filter((t) => t.tipo === TIPO.Gasto).reduce((a, t) => a + t.valorCentavos, 0) + flow.payable.filter((c) => !c.recorrente).reduce((a, c) => a + c.valorCentavos, 0)

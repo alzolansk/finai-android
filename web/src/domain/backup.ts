@@ -6,8 +6,8 @@
  */
 import { type ISODate, iso, isValidDate, isValidYm, parts } from './civil'
 import {
-  DEFAULT_MARGIN_CENTS, emptyMeta, type Acompanhamento, type Assinatura, type Conta, type Divida, type Fatura, type Importacao,
-  type Memoria, type Objetivo, type Orcamento, type RegraCategoria, type Snapshot, type Transacao,
+  DEFAULT_MARGIN_CENTS, emptyMeta, type Acompanhamento, type Assinatura, type Cartao, type Conta, type ContaBancaria, type Divida, type Fatura,
+  type Importacao, type Memoria, type Objetivo, type Orcamento, type RegraCategoria, type Snapshot, type TipoContaBancaria, type Transacao,
 } from './types'
 
 export const BACKUP_FORMAT = 'finai-backup'
@@ -187,6 +187,10 @@ export function decodeBackup(text: string, arquivo: string, now: number): Decode
   const dayOrNull = (ms: number | null) => (ms == null ? null : day(ms))
   const web = (typeof root.web === 'object' && root.web !== null ? root.web : {}) as Obj
   const linhas = (typeof web.linhas === 'object' && web.linhas !== null ? web.linhas : {}) as Record<string, Obj>
+  const pagamentos: Record<string, string> = {}
+  if (typeof web.pagamentos === 'object' && web.pagamentos !== null) {
+    for (const [k, v] of Object.entries(web.pagamentos as Obj)) if (typeof v === 'string' && v.trim()) pagamentos[k] = v
+  }
 
   const transacoes: Transacao[] = list(root, 'transacoes', (r) => {
     const id = r.int('id')
@@ -215,6 +219,7 @@ export function decodeBackup(text: string, arquivo: string, now: number): Decode
       id: r.int('id'), nome: r.str('nome'), valorCentavos: r.int('valorCentavos'), vencimento: day(r.int('vencimento')),
       status: r.strOr('status', 'pendente'), tipo: r.strOr('tipo', 'a_pagar'), recorrente: r.bool('recorrente'),
       pagoEm, pagoDia: pagoEm == null ? null : msToCivil(pagoEm, zone, false), rev: 1,
+      ...(pagamentos[String(r.int('id'))] ? { pagoCom: pagamentos[String(r.int('id'))] } : {}),
     }
   })
   const objetivos: Objetivo[] = list(root, 'objetivos', (r) => ({
@@ -281,6 +286,7 @@ export function decodeBackup(text: string, arquivo: string, now: number): Decode
   if (aportesOrfaos) avisos.push(`${aportesOrfaos} aporte(s) de uma meta que não está no arquivo: continuam contando como saída.`)
   if (zone.kind === 'offset') avisos.push(`As datas foram convertidas com ${zoneLabel(zone)}, o fuso em que o aparelho gravou. Este navegador está em outro fuso.`)
 
+  const { contasBancarias, cartoes } = readWallet(web.carteira)
   const importacoes: Importacao[] = Array.isArray(web.importacoes) ? (web.importacoes as Importacao[]).map((i) => ({ ...i, rev: 1 })) : []
   const meta = emptyMeta(now)
   meta.seq = 1
@@ -304,15 +310,50 @@ export function decodeBackup(text: string, arquivo: string, now: number): Decode
     { rotulo: 'fatos em "Sei sobre você"', n: memoria.length },
     { rotulo: 'regras de categoria', n: regras.length },
     { rotulo: 'acompanhamentos', n: acompanhamentos.length },
+    { rotulo: 'contas com tipo', n: contasBancarias.length },
+    { rotulo: 'cartões com fechamento e vencimento', n: cartoes.length },
   ].filter((c) => c.n > 0)
 
   return {
-    snapshot: { transacoes, contas, faturas, objetivos, dividas, orcamentos, assinaturas, memoria, regras, acompanhamentos, importacoes, acoes: [], meta },
+    snapshot: { transacoes, contas, faturas, objetivos, dividas, orcamentos, assinaturas, memoria, regras, acompanhamentos, importacoes, contasBancarias, cartoes, acoes: [], meta },
     summary: {
       arquivo, exportedAt, schemaVersion: version, zone, counts, preservados, avisos,
       primeiraData: datas[0] ?? null, ultimaData: datas[datas.length - 1] ?? null, deWeb: root.web !== undefined,
     },
   }
+}
+
+const ACCOUNT_TYPES: TipoContaBancaria[] = ['corrente', 'dinheiro', 'vale_refeicao', 'investimento']
+const dayOrNull = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 31 ? v : null)
+const intOrNull = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) ? v : null)
+
+/**
+ * Contas com tipo e cartões com os dias (só iOS/web, chave `web.carteira`). O Android ignora a
+ * chave; ao voltar de lá sem ela, as contas e os cartões reaparecem derivados (`wallet.ts`).
+ * Entrada malformada é ignorada, nunca inventada.
+ */
+function readWallet(raw: unknown): { contasBancarias: ContaBancaria[]; cartoes: Cartao[] } {
+  const o = (typeof raw === 'object' && raw !== null ? raw : {}) as Obj
+  const arr = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is Obj => typeof x === 'object' && x !== null) : [])
+  const contasBancarias: ContaBancaria[] = []
+  for (const c of arr(o.contas)) {
+    const id = intOrNull(c.id), nome = typeof c.nome === 'string' ? c.nome.trim() : ''
+    if (!id || !nome || contasBancarias.some((x) => x.id === id || x.nome.toLowerCase() === nome.toLowerCase())) continue
+    contasBancarias.push({
+      id, nome, tipo: ACCOUNT_TYPES.includes(c.tipo as TipoContaBancaria) ? (c.tipo as TipoContaBancaria) : 'corrente',
+      categoriasPermitidas: Array.isArray(c.categoriasPermitidas) ? c.categoriasPermitidas.filter((x): x is string => typeof x === 'string') : [],
+      diaRecarga: dayOrNull(c.diaRecarga), valorRecargaCentavos: intOrNull(c.valorRecargaCentavos), recargaId: intOrNull(c.recargaId),
+      rendimentoAnualBasisPoints: intOrNull(c.rendimentoAnualBasisPoints), rev: 1,
+    })
+  }
+  const cartoes: Cartao[] = []
+  for (const c of arr(o.cartoes)) {
+    const id = intOrNull(c.id), nome = typeof c.nome === 'string' ? c.nome.trim() : ''
+    if (!id || !nome || cartoes.some((x) => x.id === id || x.nome.toLowerCase() === nome.toLowerCase())) continue
+    const final = typeof c.final === 'string' && /^\d{4}$/.test(c.final) ? c.final : null
+    cartoes.push({ id, nome, diaFechamento: dayOrNull(c.diaFechamento), diaVencimento: dayOrNull(c.diaVencimento), final, rev: 1 })
+  }
+  return { contasBancarias, cartoes }
 }
 
 /** Contas bancárias citadas nos lançamentos, da usada por último para a mais antiga. Cartão (item de fatura) não entra. */
@@ -430,6 +471,11 @@ export function encodeBackup(s: Snapshot, now: number): string {
     contasBancarias: s.meta.contasBancarias,
     importacoes: s.importacoes.map(({ rev: _rev, ...rest }) => rest),
     linhas,
+    carteira: {
+      contas: s.contasBancarias.map(({ rev: _rev, ...rest }) => rest),
+      cartoes: s.cartoes.map(({ rev: _rev, ...rest }) => rest),
+    },
+    pagamentos: Object.fromEntries(s.contas.filter((c) => c.pagoCom).map((c) => [String(c.id), c.pagoCom])),
   }
   return JSON.stringify(root, null, 2)
 }

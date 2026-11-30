@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { initialSetup, reconcile } from '../data/commands'
 import { incomeNoun, variableProvision, type Movement } from '../domain/cashflow'
+import { engine } from '../domain/wallet'
 import { dayMonthLong, dm, fullDate } from '../domain/civil'
 import { brl, brlSigned, moneyInput, parseMoney } from '../domain/money'
 import { explainChange, movementKind, overview, upcoming } from '../domain/queries'
@@ -156,7 +157,7 @@ function Lateral() {
   const bank = digits ? Number(digits.replace('-', '')) * (digits.startsWith('-') ? -1 : 1) : null
   const diff = bank == null ? null : bank - registered
   const next = upcoming(s, today, 45, 6)
-  const provision = variableProvision(s.contas, s.transacoes, s.dividas, today)
+  const provision = variableProvision(...engine(s), today)
   const setMargin = (delta: number) => void store.updateMeta({ margemCentavos: Math.max(0, s.meta.margemCentavos + delta) })
   return (
     <div className="stack" style={{ gap: 16 }}>

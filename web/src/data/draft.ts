@@ -198,8 +198,21 @@ export function planUndo(fresh: Snapshot, acaoId: string, now: number): WritePla
   return { changes: [...draft.changes.values()].map(clone), acao: done, snapshot: fresh }
 }
 
+/**
+ * O estado como ficaria depois de `run`, só na memória (prévia de "o livre muda?" antes do sim).
+ * Erro da função de domínio sobe: a prévia mostra o mesmo erro que a gravação daria.
+ */
+export function preview(s: Snapshot, now: number, run: (d: Draft) => unknown): Snapshot {
+  const copy = clone(s)
+  run(new Draft(copy, now))
+  return copy
+}
+
 /** Base sem nenhum registro financeiro (primeiro acesso). */
-export const STORES: StoreName[] = ['transacoes', 'contas', 'faturas', 'objetivos', 'dividas', 'orcamentos', 'assinaturas', 'memoria', 'regras', 'acompanhamentos', 'importacoes']
+export const STORES: StoreName[] = [
+  'transacoes', 'contas', 'faturas', 'objetivos', 'dividas', 'orcamentos', 'assinaturas', 'memoria', 'regras', 'acompanhamentos', 'importacoes',
+  'contasBancarias', 'cartoes',
+]
 
 export function isEmptySnapshot(s: Snapshot): boolean {
   return STORES.every((n) => (s[n] as unknown[]).length === 0)

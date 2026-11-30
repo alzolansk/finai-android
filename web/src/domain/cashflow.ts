@@ -295,8 +295,8 @@ export interface AccountSplit {
 }
 
 /**
- * O saldo de hoje repartido por conta. O que não diz a conta (conta a pagar, fatura, parcela)
- * fica na conta principal: a da renda principal, senão a primeira da lista.
+ * O saldo de hoje repartido por conta. O que não diz a conta (conta a pagar sem `pagoCom`, fatura,
+ * parcela) fica na conta principal: a da renda principal, senão a primeira da lista.
  */
 export function balanceByAccount(contas: Conta[], transacoes: Transacao[], dividas: Divida[], today: ISODate, accounts: string[]): AccountSplit {
   const key = (name: string | null | undefined) => (name ?? '').trim().toLowerCase()
@@ -311,7 +311,8 @@ export function balanceByAccount(contas: Conta[], transacoes: Transacao[], divid
     totals.set(k, (totals.get(k) ?? 0) + cents)
   }
   const { start, list } = settledMovements(contas, transacoes, dividas, today)
-  for (const m of list) add(m.source?.kind === 'lancamento' ? m.source.t.contaOrigem : null, m.cents)
+  // Conta paga no iOS/web sabe de onde saiu (`pagoCom`); a do Android não, e cai na principal.
+  for (const m of list) add(m.source?.kind === 'lancamento' ? m.source.t.contaOrigem : m.source?.kind === 'conta' ? m.source.c.pagoCom : null, m.cents)
   for (const t of transacoes) {
     if (t.tipo === TIPO.Transferencia && t.objetivoId == null && !t.recorrente && t.contaDestino?.trim() && t.data <= today && ymOf(t.data) >= start) {
       add(t.contaOrigem, -t.valorCentavos)

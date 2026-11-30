@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { type ExtraMovement, type Movement, monthLows, paymentWindow, project } from '../domain/cashflow'
+import { engine } from '../domain/wallet'
 import { type ISODate, addDays, dm, dmy, fullDate, weekday, ymAdd, ymAtDay, ymEnd, ymLong, ymOf, ymShort } from '../domain/civil'
 import { brl, brlSigned, parseMoney } from '../domain/money'
 import { agenda, movementKind, overview } from '../domain/queries'
@@ -29,7 +30,7 @@ export function Agenda() {
   const cenario = useMemo(() => {
     const extras: ExtraMovement[] = []
     const linhas = desejos.map((w) => {
-      const p = project(s.contas, s.transacoes, s.dividas, today, horizon, extras)
+      const p = project(...engine(s), today, horizon, extras)
       const win = paymentWindow(p, w.valorCentavos, s.meta.margemCentavos)
       const quando = win.firstWithMargin
       if (quando) extras.push({ date: quando, cents: -w.valorCentavos, label: w.nome })
@@ -180,8 +181,8 @@ export function Agenda() {
 
 function MonthLows({ extras, horizon }: { extras: ExtraMovement[]; horizon: ISODate }) {
   const { s, today } = useApp()
-  const antes = monthLows(project(s.contas, s.transacoes, s.dividas, today, horizon))
-  const depois = monthLows(project(s.contas, s.transacoes, s.dividas, today, horizon, extras))
+  const antes = monthLows(project(...engine(s), today, horizon))
+  const depois = monthLows(project(...engine(s), today, horizon, extras))
   return (
     <div className="list">
       <div className="li note"><span className="grow">Pior saldo do mês</span><span style={{ width: 110 }} className="r">sem a lista</span><span style={{ width: 110 }} className="r">com a lista</span></div>

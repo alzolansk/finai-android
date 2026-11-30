@@ -6,6 +6,7 @@
  */
 import { type ISODate, type YM, addDays, dm, dmy, isValidDate, ymAtDay, ymOf } from '../domain/civil'
 import { incomeNoun, paymentWindow, project, variableProvision, type Movement as _M_ } from '../domain/cashflow'
+import { engine } from '../domain/wallet'
 import {
   addCardPurchase, addEntry, addMemory, addWatch, contribute, deleteEntry, editEntry,
 } from '../data/commands'
@@ -274,10 +275,10 @@ async function dispatch(tool: string, raw: Record<string, unknown>, env: Env): P
       const nome = text(raw.descricao) || 'Compra'
       const end = addDays(today, 183)
       const margin = s.meta.margemCentavos
-      const p = project(s.contas, s.transacoes, s.dividas, today, end)
+      const p = project(...engine(s), today, end)
       const w = paymentWindow(p, valor, margin)
-      const provision = variableProvision(s.contas, s.transacoes, s.dividas, today)
-      const withEstimate = provision ? paymentWindow(project(s.contas, s.transacoes, s.dividas, today, end, [], provision), valor, margin) : null
+      const provision = variableProvision(...engine(s), today)
+      const withEstimate = provision ? paymentWindow(project(...engine(s), today, end, [], provision), valor, margin) : null
       let verdict: string
       if (w.firstWithMargin === today) verdict = `Sim: ${nome} de ${brl(valor)} cabe hoje, mantendo a margem de segurança de ${brl(margin)}.`
       else if (w.firstWithMargin) verdict = `Hoje não: a primeira data em que ${nome} de ${brl(valor)} cabe mantendo a margem de ${brl(margin)} é ${dmy(w.firstWithMargin)}.`

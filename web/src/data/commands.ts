@@ -8,12 +8,17 @@ import { type ISODate, type YM, addDays, addMonths, isValidDate, ymAtDay, ymOf }
 import { debtAfterPayment, installmentInMonth } from '../domain/cashflow'
 import { normalizeMerchant, type ImportItem } from '../domain/importer/analyze'
 import {
-  deleteFrom, deleteOnly, editFrom, editOnly, editSingle, isRecurringSeries, laterSegments, type EditScope, type EntryChange,
+  decodeOverrides, deleteFrom, deleteOnly, editFrom, editOnly, editSingle, encodeOverrides, isActiveIn, isRecurringSeries, laterSegments, startMonth,
+  type EditScope, type EntryChange,
 } from '../domain/series'
 import {
   ADJUSTMENT_LABEL, ADJUSTMENT_ORIGIN, DEBT_PAYMENT_CATEGORY, DEBT_PAYMENT_ORIGIN, TIPO, novaTransacao,
-  type Acompanhamento, type Conta, type Divida, type Fatura, type Importacao, type Memoria, type Objetivo, type Orcamento, type Transacao,
+  type Acompanhamento, type Cartao, type Conta, type ContaBancaria, type Divida, type Fatura, type Importacao, type Memoria, type Objetivo,
+  type Orcamento, type TipoContaBancaria, type Transacao,
 } from '../domain/types'
+import {
+  VR_DEFAULT_CATEGORIES, accountAllows, findAccount, findCard, nameKey, newAccount, newCard, nextRecharge, outsideFree, resolveInvoice, wallet,
+} from '../domain/wallet'
 import { ConflictError, newId, type Draft } from './draft'
 
 function need(cond: unknown, message: string): asserts cond {
@@ -48,6 +53,10 @@ export function addEntry(d: Draft, input: EntryInput): Transacao {
   need(Number.isSafeInteger(input.valorCentavos) && input.valorCentavos > 0, 'O valor precisa ser maior que zero.')
   need(isValidDate(input.data), 'A data não é válida.')
   need(input.conta.trim(), 'Escolha a conta.')
+  const account = findAccount(d.s, input.conta)
+  if (input.tipo === TIPO.Gasto && account && !accountAllows(account, input.categoria)) {
+    throw new Error(`${account.nome} é vale-refeição: só paga ${(account.categoriasPermitidas.length ? account.categoriasPermitidas : VR_DEFAULT_CATEGORIES).join(', ')}.`)
+  }
   if (input.tipo === TIPO.Transferencia) {
     need(input.contaDestino?.trim(), 'Escolha a conta de destino.')
     need(input.contaDestino!.trim().toLowerCase() !== input.conta.trim().toLowerCase(), 'A conta de destino precisa ser diferente da de origem.')
@@ -107,7 +116,11 @@ export interface CardPurchaseInput {
   valorCentavos: number
   categoria: string
   cartao: string
-  primeiroVencimento: ISODate
+  /**
+   * Vencimento da primeira fatura. Sem ele, cada parcela cai na fatura que o fechamento do
+   * cartão indica (`resolveInvoice`): compra depois do fechamento vai para a fatura seguinte.
+   */
+  primeiroVencimento?: ISODate | null
   parcelas: number
 }
 
@@ -116,8 +129,19 @@ export function addCardPurchase(d: Draft, input: CardPurchaseInput): SavedInvoic
   need(input.cartao.trim(), 'Diga em qual cartão foi a compra.')
   need(Number.isInteger(input.parcelas) && input.parcelas >= 1 && input.parcelas <= 120, 'O número de parcelas precisa ficar entre 1 e 120.')
   need(Number.isSafeInteger(input.valorCentavos) && input.valorCentavos >= input.parcelas, 'O valor precisa ser maior que zero.')
-  need(isValidDate(input.data) && isValidDate(input.primeiroVencimento), 'A data não é válida.')
-  need(input.primeiroVencimento >= input.data, 'A primeira fatura não pode vencer antes da compra.')
+  need(isValidDate(input.data), 'A data não é válida.')
+  const first = input.primeiroVencimento ?? null
+  if (first != null) {
+    need(isValidDate(first), 'A data não é válida.')
+    need(first >= input.data, 'A primeira fatura não pode vencer antes da compra.')
+  }
+  // Os ciclos são decididos antes de gravar: a fatura nova de uma parcela não muda a das outras.
+  const cycles = Array.from({ length: input.parcelas }, (_, i) => {
+    if (first != null) return { vencimento: addMonths(first, i), fechamento: null as ISODate | null }
+    const r = resolveInvoice(d.s, input.cartao, input.data, i)
+    need(r, `Informe o dia de fechamento e de vencimento do ${input.cartao.trim()} (Carteira) ou o vencimento da primeira fatura.`)
+    return { vencimento: r.vencimento, fechamento: r.fechamento }
+  })
   const compraId = newId()
   const base = Math.trunc(input.valorCentavos / input.parcelas)
   const remainder = input.valorCentavos % input.parcelas
@@ -128,7 +152,7 @@ export function addCardPurchase(d: Draft, input: CardPurchaseInput): SavedInvoic
       valorCentavos: base + (i < remainder ? 1 : 0), categoria: input.categoria, contaOrigem: input.cartao.trim(),
       compraId, parcelaNumero: i + 1, parcelasTotal: input.parcelas,
     })
-    out.push(saveInvoice(d, input.cartao, addMonths(input.primeiroVencimento, i), null, [item]))
+    out.push(saveInvoice(d, input.cartao, cycles[i].vencimento, cycles[i].fechamento, [item]))
   }
   return out
 }
@@ -251,17 +275,27 @@ export function addBill(d: Draft, input: BillInput): Conta {
   })
 }
 
-/** Pagar (ou receber) hoje: o dinheiro sai no dia do pagamento, não no vencimento. */
-export function payBill(d: Draft, contaId: number, today: ISODate, expectedRev?: number | null): Conta {
+/**
+ * Pagar (ou receber) hoje: o dinheiro sai no dia do pagamento, não no vencimento. `pagoCom` diz de
+ * qual conta saiu (iOS/web); sem ela, o saldo por conta põe o pagamento na conta principal.
+ */
+export function payBill(d: Draft, contaId: number, today: ISODate, expectedRev?: number | null, pagoCom?: string | null): Conta {
   const conta = d.expect<Conta>('contas', contaId, expectedRev, 'Essa conta')
   need(conta.status !== 'pago', 'Essa conta já está paga.')
-  return d.put('contas', { ...conta, status: 'pago', pagoEm: d.now, pagoDia: today })
+  const from = pagoCom?.trim()
+  if (from) {
+    const account = findAccount(d.s, from)
+    need(!account || !outsideFree(account.tipo), `Pague com uma conta corrente ou dinheiro: ${from} fica fora do saldo em conta.`)
+    touchAccount(d, from)
+  }
+  return d.put('contas', { ...conta, status: 'pago', pagoEm: d.now, pagoDia: today, ...(from ? { pagoCom: from } : {}) })
 }
 
 export function reopenBill(d: Draft, contaId: number, expectedRev?: number | null): Conta {
   const conta = d.expect<Conta>('contas', contaId, expectedRev, 'Essa conta')
   need(conta.status === 'pago', 'Essa conta não está paga.')
-  return d.put('contas', { ...conta, status: 'pendente', pagoEm: null, pagoDia: null })
+  const { pagoCom: _from, ...rest } = conta
+  return d.put('contas', { ...rest, status: 'pendente', pagoEm: null, pagoDia: null })
 }
 
 export function editBill(d: Draft, contaId: number, patch: { valorCentavos?: number; vencimento?: ISODate; nome?: string }, expectedRev?: number | null): Conta {
@@ -389,6 +423,156 @@ export function importInvoice(d: Draft, input: ImportInput): { saved: SavedInvoi
     liquidoCentavos: items.reduce((a, t) => a + t.valorCentavos, 0), acaoId: input.acaoId, rev: 0,
   })
   return { saved, importacao }
+}
+
+// ── carteira: contas e cartões ──────────────────────────────────────────
+
+function nameTaken(d: Draft, name: string, except: string | null) {
+  const k = nameKey(name)
+  if (except != null && nameKey(except) === k) return
+  const w = wallet(d.s)
+  need(!w.contas.some((c) => nameKey(c.nome) === k), `Já existe uma conta chamada ${name.trim()}.`)
+  need(!w.cartoes.some((c) => nameKey(c.nome) === k), `Já existe um cartão chamado ${name.trim()}.`)
+}
+
+/** Troca o nome em tudo o que o cita (o nome é a identidade, como no Android). Uma ação só: o desfazer volta tudo. */
+function renameEverywhere(d: Draft, from: string, to: string, card: boolean) {
+  const k = nameKey(from)
+  for (const t of [...d.s.transacoes]) {
+    let next = t
+    if (nameKey(t.contaOrigem) === k && (t.faturaId != null) === card) next = { ...next, contaOrigem: to }
+    if (!card && t.tipo === TIPO.Transferencia && t.objetivoId == null && nameKey(t.contaDestino) === k) next = { ...next, contaDestino: to }
+    if (!card && t.excecoes && decodeOverrides(t.excecoes).some((o) => nameKey(o.contaOrigem) === k)) {
+      next = { ...next, excecoes: encodeOverrides(decodeOverrides(t.excecoes).map((o) => (nameKey(o.contaOrigem) === k ? { ...o, contaOrigem: to } : o))) }
+    }
+    if (next !== t) d.put('transacoes', next)
+  }
+  if (card) {
+    for (const f of [...d.s.faturas]) {
+      if (nameKey(f.referencia) !== k) continue
+      d.put('faturas', { ...f, referencia: to })
+      const conta = d.get<Conta>('contas', f.contaId)
+      if (conta && conta.nome.trim().toLowerCase() === `fatura ${k}`) d.put('contas', { ...conta, nome: `Fatura ${to}` })
+    }
+    for (const i of [...d.s.importacoes]) if (nameKey(i.cartao) === k) d.put('importacoes', { ...i, cartao: to })
+  } else {
+    for (const c of [...d.s.contas]) if (c.pagoCom && nameKey(c.pagoCom) === k) d.put('contas', { ...c, pagoCom: to })
+    d.s.meta.contasBancarias = d.s.meta.contasBancarias.map((n) => (nameKey(n) === k ? to : n))
+  }
+}
+
+/** Encerra a recarga do vale a partir da próxima data (as que já aconteceram ficam). */
+function stopRecharge(d: Draft, acc: ContaBancaria, today: ISODate) {
+  if (acc.recargaId == null) return
+  const series = d.get<Transacao>('transacoes', acc.recargaId)
+  if (!series || !isRecurringSeries(series) || acc.diaRecarga == null) return
+  const month = ymOf(nextRecharge(acc.diaRecarga, today))
+  if (startMonth(series) >= month) {
+    deleteEntry(d, { id: series.id, scope: 'esta_e_proximas', month: startMonth(series) })
+  } else if (isActiveIn(series, month)) deleteEntry(d, { id: series.id, scope: 'esta_e_proximas', month })
+}
+
+export interface AccountInput {
+  /** O nome de hoje (conta registrada ou derivada); vazio para uma conta nova. */
+  nomeAtual?: string | null
+  rev?: number | null
+  nome: string
+  tipo: TipoContaBancaria
+  categoriasPermitidas?: string[]
+  diaRecarga?: number | null
+  valorRecargaCentavos?: number | null
+  rendimentoAnualBasisPoints?: number | null
+}
+
+/**
+ * Cria ou edita uma conta. Renomear troca o nome nos lançamentos. Vale-refeição com recarga
+ * grava a recarga como entrada recorrente na própria conta, a partir da próxima data.
+ */
+export function saveAccount(d: Draft, input: AccountInput, today: ISODate): ContaBancaria {
+  const nome = input.nome.trim().slice(0, 40)
+  need(nome, 'Dê um nome à conta.')
+  const current = input.nomeAtual?.trim() ? findAccount(d.s, input.nomeAtual) : null
+  need(!input.nomeAtual?.trim() || current, 'Essa conta não existe mais.')
+  nameTaken(d, nome, current?.nome ?? null)
+  const stored = current?.id ? d.expect<ContaBancaria>('contasBancarias', current.id, input.rev, 'Essa conta') : null
+  const base = stored ?? newAccount(nome, input.tipo)
+  const vr = input.tipo === 'vale_refeicao'
+  const dia = vr ? input.diaRecarga ?? null : null
+  const valor = vr ? input.valorRecargaCentavos ?? null : null
+  need(dia == null || (Number.isInteger(dia) && dia >= 1 && dia <= 31), 'O dia da recarga precisa ficar entre 1 e 31.')
+  need(valor == null || (Number.isSafeInteger(valor) && valor > 0), 'O valor da recarga precisa ser maior que zero.')
+  need((dia == null) === (valor == null), 'Informe o dia e o valor da recarga, ou deixe os dois em branco.')
+  const bp = input.tipo === 'investimento' ? input.rendimentoAnualBasisPoints ?? null : null
+  need(bp == null || (Number.isSafeInteger(bp) && bp >= 0 && bp <= 100_000), 'O rendimento precisa ficar entre 0% e 1000% ao ano.')
+
+  if (current && current.nome !== nome) renameEverywhere(d, current.nome, nome, false)
+  let recargaId = base.recargaId
+  const changedRecharge = base.diaRecarga !== dia || base.valorRecargaCentavos !== valor
+  if (changedRecharge) {
+    stopRecharge(d, { ...base, nome }, today)
+    recargaId = null
+    if (dia != null && valor != null) {
+      const first = nextRecharge(dia, today)
+      recargaId = d.put('transacoes', novaTransacao({
+        data: first, descricao: `Recarga ${nome}`, valorCentavos: valor, categoria: 'Vale-refeição', contaOrigem: nome, tipo: TIPO.Receita,
+        recorrente: true, extra: true, diaRecorrencia: dia,
+      })).id
+    }
+  }
+  const categorias = vr ? (input.categoriasPermitidas?.filter((c) => c.trim()).length ? input.categoriasPermitidas.filter((c) => c.trim()) : [...VR_DEFAULT_CATEGORIES]) : []
+  const saved = d.put<ContaBancaria>('contasBancarias', {
+    ...base, nome, tipo: input.tipo, categoriasPermitidas: categorias, diaRecarga: dia, valorRecargaCentavos: valor, recargaId, rendimentoAnualBasisPoints: bp,
+  })
+  touchAccount(d, nome)
+  return saved
+}
+
+/** Apaga o registro de uma conta sem nenhum lançamento (com lançamentos, ela continuaria aparecendo). */
+export function deleteAccount(d: Draft, nome: string) {
+  const k = nameKey(nome)
+  const used = d.s.transacoes.some((t) => (t.faturaId == null && nameKey(t.contaOrigem) === k) || nameKey(t.contaDestino) === k)
+    || d.s.contas.some((c) => c.pagoCom && nameKey(c.pagoCom) === k)
+  need(!used, 'Essa conta tem lançamentos. Para tirar da lista, mova ou exclua os lançamentos dela antes.')
+  const rec = d.s.contasBancarias.find((c) => nameKey(c.nome) === k)
+  if (rec) d.remove('contasBancarias', rec.id)
+  d.s.meta.contasBancarias = d.s.meta.contasBancarias.filter((n) => nameKey(n) !== k)
+}
+
+export interface CardInput {
+  nomeAtual?: string | null
+  rev?: number | null
+  nome: string
+  diaFechamento: number | null
+  diaVencimento: number | null
+  final?: string | null
+}
+
+/** Cria ou edita um cartão (sem limite, D1). Renomear troca o nome nas faturas e nos itens. */
+export function saveCard(d: Draft, input: CardInput): Cartao {
+  const nome = input.nome.trim().slice(0, 40)
+  need(nome, 'Dê um nome ao cartão.')
+  const current = input.nomeAtual?.trim() ? findCard(d.s, input.nomeAtual) : null
+  need(!input.nomeAtual?.trim() || current, 'Esse cartão não existe mais.')
+  nameTaken(d, nome, current?.nome ?? null)
+  const day = (v: number | null, what: string) => {
+    need(v == null || (Number.isInteger(v) && v >= 1 && v <= 31), `O dia de ${what} precisa ficar entre 1 e 31.`)
+    return v
+  }
+  const diaFechamento = day(input.diaFechamento, 'fechamento'), diaVencimento = day(input.diaVencimento, 'vencimento')
+  need((diaFechamento == null) === (diaVencimento == null), 'Informe o dia de fechamento e o de vencimento, ou deixe os dois em branco.')
+  need(diaFechamento == null || diaFechamento !== diaVencimento, 'A fatura não fecha e vence no mesmo dia.')
+  const final = input.final?.trim() || null
+  need(final == null || /^\d{4}$/.test(final), 'O final do cartão são os últimos 4 dígitos.')
+  const stored = current?.id ? d.expect<Cartao>('cartoes', current.id, input.rev, 'Esse cartão') : null
+  if (current && current.nome !== nome) renameEverywhere(d, current.nome, nome, true)
+  return d.put<Cartao>('cartoes', { ...(stored ?? newCard(nome)), nome, diaFechamento, diaVencimento, final })
+}
+
+/** Apaga o registro de um cartão sem fatura. */
+export function deleteCard(d: Draft, nome: string) {
+  need(!d.s.faturas.some((f) => nameKey(f.referencia) === nameKey(nome)), 'Esse cartão tem faturas: ele continua na Carteira enquanto elas existirem.')
+  const rec = d.s.cartoes.find((c) => nameKey(c.nome) === nameKey(nome))
+  if (rec) d.remove('cartoes', rec.id)
 }
 
 // ── primeiro acesso ─────────────────────────────────────────────────────

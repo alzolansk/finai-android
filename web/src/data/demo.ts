@@ -4,7 +4,7 @@
  */
 import { type ISODate, addDays, addMonths, ymAdd, ymAtDay, ymOf } from '../domain/civil'
 import { emptySnapshot, novaTransacao, type Snapshot } from '../domain/types'
-import { addBill, addCardPurchase, addEntry, contribute, payBill, saveGoal } from './commands'
+import { addBill, addCardPurchase, addEntry, contribute, payBill, saveAccount, saveCard, saveGoal } from './commands'
 import { Draft } from './draft'
 
 export function demoSnapshot(today: ISODate, now: number): Snapshot {
@@ -41,6 +41,7 @@ export function demoSnapshot(today: ISODate, now: number): Snapshot {
 
   // Cartão: faturas dos últimos meses (pagas) e a próxima em aberto, com uma compra parcelada.
   const cartao = 'Nubank Crédito'
+  saveCard(d, { nome: cartao, diaFechamento: 5, diaVencimento: 12, final: '4821' })
   for (let m = -2; m <= 0; m++) {
     const due = ymAtDay(ymAdd(ymOf(today), m), 12)
     const compra = addMonths(due, -1)
@@ -49,6 +50,18 @@ export function demoSnapshot(today: ISODate, now: number): Snapshot {
     if (due < today) payBill(d, saved[0].conta.id, due)
   }
   addCardPurchase(d, { data: addDays(today, -20), descricao: 'Magazine Luiza', valorCentavos: 129_900, categoria: 'Compras', cartao, primeiroVencimento: ymAtDay(ymAdd(ymOf(today), 1), 12), parcelas: 10 })
+
+  // Carteira: uma caixinha de investimento (fora do livre) e o vale-refeição com recarga no dia 1.
+  saveAccount(d, { nome: 'Caixinha', tipo: 'investimento', rendimentoAnualBasisPoints: 1_050 }, today)
+  addEntry(d, { tipo: 'Transferencia', data: addDays(today, -25), descricao: 'Aporte na Caixinha', valorCentavos: 250_000, categoria: 'Transferência', conta, contaDestino: 'Caixinha' })
+  saveAccount(d, { nome: 'Vale-refeição', tipo: 'vale_refeicao', diaRecarga: 1, valorRecargaCentavos: 88_000 }, ymAtDay(start, 1))
+  addEntry(d, { tipo: 'Receita', data: ymAtDay(start, 1), descricao: 'Saldo do vale', valorCentavos: 31_000, categoria: 'Vale-refeição', conta: 'Vale-refeição' })
+  for (let m = 0; m <= 3; m++) {
+    for (const day of [3, 11, 18, 24]) {
+      const data = ymAtDay(ymAdd(start, m), day)
+      if (data <= today) addEntry(d, { tipo: 'Gasto', data, descricao: 'Restaurante por quilo', valorCentavos: 4_150 + day * 10, categoria: 'Alimentação', conta: 'Vale-refeição' })
+    }
+  }
 
   // Contas a pagar e a receber.
   addBill(d, { nome: 'Conta de luz', valorCentavos: 18_740, vencimento: addDays(today, 6), tipo: 'a_pagar' })

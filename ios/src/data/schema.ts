@@ -9,8 +9,6 @@
  * nova do app não é aberto (poderia ter dado que esta não sabe guardar).
  */
 import type { StoreName } from '@domain/types'
-import { STORES } from '@data/draft'
-
 import type { SqlConn } from './sql'
 
 /** Tabelas com chave de texto; as outras usam o id numérico do Room. */
@@ -18,8 +16,13 @@ export const TEXT_KEY: ReadonlySet<StoreName> = new Set<StoreName>(['orcamentos'
 
 export class IncompatibleDataError extends Error {}
 
+const table = (name: StoreName) => `CREATE TABLE IF NOT EXISTS ${name} (id ${TEXT_KEY.has(name) ? 'TEXT' : 'INTEGER'} PRIMARY KEY NOT NULL, rev INTEGER NOT NULL, json TEXT NOT NULL)`
+
+/** As tabelas da versão 1, fixas (antes vinham de `STORES`, que cresce: um passo publicado não muda). */
+const V1_STORES: StoreName[] = ['transacoes', 'contas', 'faturas', 'objetivos', 'dividas', 'orcamentos', 'assinaturas', 'memoria', 'regras', 'acompanhamentos', 'importacoes']
+
 const v1 = [
-  ...STORES.map((name) => `CREATE TABLE IF NOT EXISTS ${name} (id ${TEXT_KEY.has(name) ? 'TEXT' : 'INTEGER'} PRIMARY KEY NOT NULL, rev INTEGER NOT NULL, json TEXT NOT NULL)`),
+  ...V1_STORES.map(table),
   /** O recibo de cada ação (antes e depois de cada registro), para desfazer. */
   'CREATE TABLE IF NOT EXISTS acoes (id TEXT PRIMARY KEY NOT NULL, seq INTEGER NOT NULL, criado_em INTEGER NOT NULL, json TEXT NOT NULL)',
   /** `meta`: o `Meta` do snapshot (sequência, margem, contas, origem do backup). */
@@ -28,8 +31,14 @@ const v1 = [
   'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL)',
 ]
 
+/** Fase 4: contas com tipo e cartões com fechamento e vencimento (`web/src/domain/wallet.ts`). */
+const v2 = [table('contasBancarias'), table('cartoes')]
+
 /** Passos em ordem. O índice + 1 é a versão. Nunca apague nem reescreva um passo já publicado. */
-export const MIGRATIONS: readonly (readonly string[])[] = [v1]
+export const MIGRATIONS: readonly (readonly string[])[] = [v1, v2]
+
+/** Toda tabela do snapshot tem de ser criada por algum passo (conferido no teste). */
+export const MIGRATED_STORES: readonly StoreName[] = [...V1_STORES, 'contasBancarias', 'cartoes']
 
 export const SCHEMA_VERSION = MIGRATIONS.length
 

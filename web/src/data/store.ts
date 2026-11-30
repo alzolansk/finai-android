@@ -13,20 +13,28 @@ export { ConflictError, Draft, newId, type ActionSpec, type Committed } from './
 export type Space = 'pessoal' | 'demo'
 
 /** Versão do esquema dos dados. Cada número novo ganha um passo em `migrate`. */
-export const DB_VERSION = 1
+export const DB_VERSION = 2
 const ALL = [...STORES, 'acoes', 'meta', 'kv'] as const
+
+const V1_STORES = ['transacoes', 'contas', 'faturas', 'objetivos', 'dividas', 'orcamentos', 'assinaturas', 'memoria', 'regras', 'acompanhamentos', 'importacoes']
 
 export class IncompatibleDataError extends Error {}
 
 function migrate(db: IDBPDatabase, oldVersion: number) {
   if (oldVersion < 1) {
-    for (const name of STORES) db.createObjectStore(name, { keyPath: 'id' })
+    // A lista da versão 1 fica fixa: tabela nova entra num passo próprio.
+    for (const name of V1_STORES) db.createObjectStore(name, { keyPath: 'id' })
     db.createObjectStore('acoes', { keyPath: 'id' })
     db.createObjectStore('meta')
     /** Conversa atual do agente e referências do livre: estado desta web, fora do backup. */
     db.createObjectStore('kv')
   }
-  // if (oldVersion < 2) { ... } — passos futuros entram aqui, sempre sem apagar dados.
+  if (oldVersion < 2) {
+    // Fase 4 do iOS: contas com tipo e cartões com fechamento e vencimento.
+    db.createObjectStore('contasBancarias', { keyPath: 'id' })
+    db.createObjectStore('cartoes', { keyPath: 'id' })
+  }
+  // Passos futuros entram aqui, sempre sem apagar dados.
 }
 
 export class Store {

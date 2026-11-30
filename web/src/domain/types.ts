@@ -59,6 +59,8 @@ export interface Conta extends Versioned {
   /** Evento: quando foi marcada paga (ms). `pagoDia` é a data civil correspondente. */
   pagoEm: number | null
   pagoDia: ISODate | null
+  /** iOS/web: a conta bancária de onde saiu o pagamento. O Android não guarda (cai na principal). */
+  pagoCom?: string | null
 }
 
 export interface Fatura extends Versioned {
@@ -159,9 +161,51 @@ export interface Importacao extends Versioned {
   acaoId: string
 }
 
+/**
+ * Tipo da conta onde o dinheiro está. `corrente` e `dinheiro` entram no saldo e no livre;
+ * `vale_refeicao` só paga as categorias permitidas e `investimento` é reserva: os dois ficam
+ * fora do saldo em conta e do livre (D5 e D7 do planning-ios.md).
+ */
+export type TipoContaBancaria = 'corrente' | 'dinheiro' | 'vale_refeicao' | 'investimento'
+
+/**
+ * iOS/web (Fase 4): uma conta como registro próprio. O nome é a identidade usada nos lançamentos
+ * (`contaOrigem`, `contaDestino`), como no Android. Conta sem registro (vinda do backup do Android
+ * ou digitada num lançamento) aparece como `corrente` derivada (`wallet.ts`).
+ */
+export interface ContaBancaria extends Versioned {
+  id: number
+  nome: string
+  tipo: TipoContaBancaria
+  /** Vale-refeição: as categorias em que o saldo pode ser usado. */
+  categoriasPermitidas: string[]
+  /** Vale-refeição: a recarga mensal, como uma entrada recorrente na própria conta. */
+  diaRecarga: number | null
+  valorRecargaCentavos: number | null
+  /** Id do lançamento recorrente da recarga. */
+  recargaId: number | null
+  /** Investimento: rendimento informado pela pessoa, em pontos-base ao ano (só informativo). */
+  rendimentoAnualBasisPoints: number | null
+}
+
+/**
+ * iOS/web (Fase 4): um cartão como registro próprio, sem limite (D1). O nome é o mesmo de
+ * `Fatura.referencia` e do `contaOrigem` dos itens. Os dias decidem a fatura de cada compra.
+ */
+export interface Cartao extends Versioned {
+  id: number
+  nome: string
+  /** Dia do mês em que a fatura fecha: compra até esse dia entra nela, depois dele na seguinte. */
+  diaFechamento: number | null
+  diaVencimento: number | null
+  /** Os últimos 4 dígitos, só para reconhecer o cartão. */
+  final: string | null
+}
+
 export type StoreName =
   | 'transacoes' | 'contas' | 'faturas' | 'objetivos' | 'dividas' | 'orcamentos'
   | 'assinaturas' | 'memoria' | 'regras' | 'acompanhamentos' | 'importacoes'
+  | 'contasBancarias' | 'cartoes'
 
 export interface Change {
   store: StoreName
@@ -189,7 +233,7 @@ export interface Meta {
   seq: number
   /** Margem de segurança em centavos. */
   margemCentavos: number
-  /** Contas bancárias conhecidas, na ordem de uso. */
+  /** Nomes das contas bancárias conhecidas, na ordem de uso (os detalhes ficam em `contasBancarias`). */
   contasBancarias: string[]
   /** De onde vieram os dados: backup Android importado, com a data de exportação. */
   origemBackup: { exportedAt: number; schemaVersion: number; arquivo: string; importadoEm: number; fuso: string } | null
@@ -214,6 +258,8 @@ export interface Snapshot {
   regras: RegraCategoria[]
   acompanhamentos: Acompanhamento[]
   importacoes: Importacao[]
+  contasBancarias: ContaBancaria[]
+  cartoes: Cartao[]
   acoes: Acao[]
   meta: Meta
 }
@@ -237,7 +283,7 @@ export function emptyMeta(now: number): Meta {
 export function emptySnapshot(now: number): Snapshot {
   return {
     transacoes: [], contas: [], faturas: [], objetivos: [], dividas: [], orcamentos: [], assinaturas: [],
-    memoria: [], regras: [], acompanhamentos: [], importacoes: [], acoes: [], meta: emptyMeta(now),
+    memoria: [], regras: [], acompanhamentos: [], importacoes: [], contasBancarias: [], cartoes: [], acoes: [], meta: emptyMeta(now),
   }
 }
 
