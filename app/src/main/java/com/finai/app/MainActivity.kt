@@ -51,12 +51,16 @@ class MainActivity : ComponentActivity() {
         // Aparelho sem senha nem biometria: não há com o que bloquear.
         if (!com.finai.app.ui.components.AppLock.deviceSecure(this)) { unlock(); return }
         prompting = true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        // Nenhuma falha ao pedir a identificação pode fechar o app: o diálogo de biometria cai para
+        // a tela de senha do aparelho, e só se nem ela existir o app abre sem pedir.
+        val asked = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && runCatching {
             com.finai.app.ui.components.AppLock.prompt(this) { ok -> prompting = false; if (ok) unlock() }
-        } else {
-            val intent = com.finai.app.ui.components.AppLock.credentialIntent(this)
-            if (intent == null) { prompting = false; unlock() } else confirmCredential.launch(intent)
-        }
+        }.onFailure { com.finai.app.util.FinaiLog.e("AppLock", "Falha ao abrir o diálogo de biometria", it) }.isSuccess
+        if (asked) return
+        val launched = runCatching {
+            com.finai.app.ui.components.AppLock.credentialIntent(this)?.let { confirmCredential.launch(it); true } ?: false
+        }.onFailure { com.finai.app.util.FinaiLog.e("AppLock", "Falha ao abrir a confirmação de senha", it) }.getOrDefault(false)
+        if (!launched) { prompting = false; unlock() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

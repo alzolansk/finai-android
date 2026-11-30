@@ -44,6 +44,13 @@
     -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+        Bloqueio do app: o diálogo de biometria do Android exige esta permissão (normal, concedida
+        na instalação, sem pedido em runtime). Sem ela, BiometricPrompt.authenticate lança
+        SecurityException: o app fechava ao abrir com o bloqueio ligado. O app não lê a biometria;
+        só recebe "confirmou" ou "não confirmou".
+    -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!--
         Lançamento por notificações: o leitor (FinanceNotificationListener) não usa permissão
