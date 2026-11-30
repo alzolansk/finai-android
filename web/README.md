@@ -61,7 +61,7 @@ de exportação e backup; quem usa o seu perfil do navegador tem acesso a ela.
 | Pasta | O que tem |
 |---|---|
 | `src/domain/` | Regras puras, sem navegador: datas civis, dinheiro em centavos, séries recorrentes, saldo contínuo, projeção e livre (`cashflow.ts`), consultas (`queries.ts`), backup do Android (`backup.ts`), importador (`importer/`). Porta do Kotlin de `app/.../domain/`. |
-| `src/data/` | `store.ts`: IndexedDB com migrações versionadas, uma transação por ação, recibo com antes/depois e desfazer. `commands.ts`: os únicos comandos que mudam dados (tela, importação e agente usam os mesmos). `demo.ts`: dados fictícios da demonstração. |
+| `src/data/` | `draft.ts`: o rascunho de uma ação e as regras de gravar e desfazer (`runAction`, `planUndo`), sem armazenamento; **compartilhado com o iOS**, que grava no SQLite. `store.ts`: IndexedDB com migrações versionadas, uma transação por ação, recibo com antes/depois e desfazer (as regras vêm do `draft.ts`). `commands.ts`: os únicos comandos que mudam dados (tela, importação e agente usam os mesmos). `demo.ts`: dados fictícios da demonstração. |
 | `src/agent/` | `interpret.ts` (autorização do Android e intérprete local), `provider.ts` (provedor e prompt mínimo), `tools.ts` (ferramentas validadas, propostas e fontes), `agent.ts` (orquestração). |
 | `src/files/` | Leitura local de CSV/TXT, XLSX, PDF com texto e OCR (Tesseract em WebAssembly, copiado para `public/ocr` por `npm run ocr`). |
 | `src/ui/` | Telas e modais. `styles.css` é o CSS do protótipo aprovado. |

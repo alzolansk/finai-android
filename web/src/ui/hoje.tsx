@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react'
-import { addBill, reconcile } from '../data/commands'
+import { initialSetup, reconcile } from '../data/commands'
 import { incomeNoun, variableProvision, type Movement } from '../domain/cashflow'
-import { addDays, dayMonthLong, dm, fullDate, isValidDate, ymAtDay, ymOf } from '../domain/civil'
+import { dayMonthLong, dm, fullDate } from '../domain/civil'
 import { brl, brlSigned, moneyInput, parseMoney } from '../domain/money'
 import { explainChange, movementKind, overview, upcoming } from '../domain/queries'
-import { novaTransacao } from '../domain/types'
 import { useApp } from './context'
 import { targetOf } from './modais'
 
@@ -225,26 +224,10 @@ function Onboarding() {
   const set = (i: number, patch: Partial<{ nome: string; valor: string; dia: string }>) => setContas(contas.map((c, j) => (j === i ? { ...c, ...patch } : c)))
   const salvar = () => void app.run({
     tipo: 'cadastro_inicial', resumo: 'Cadastro inicial',
-    run: (d) => {
-      const conta = 'Conta principal'
-      d.s.meta.contasBancarias = [conta]
-      const saldoCents = parseMoney(saldo)
-      if (saldoCents) d.put('transacoes', novaTransacao({ data: today, descricao: 'Saldo inicial', valorCentavos: saldoCents, categoria: 'Renda', contaOrigem: conta, tipo: 'Receita', extra: true }))
-      const rendaCents = parseMoney(valor)
-      if (rendaCents && rendaCents > 0) {
-        if (!isValidDate(prox) || prox <= today) throw new Error('Informe a data do próximo recebimento (depois de hoje).')
-        d.put('transacoes', novaTransacao({ data: prox, descricao: 'Salário', valorCentavos: rendaCents, categoria: 'Renda', contaOrigem: conta, tipo: 'Receita', recorrente: true, rendaPrincipal: true, diaRecorrencia: Number(prox.slice(8, 10)) }))
-      }
-      for (const c of contas) {
-        const cents = parseMoney(c.valor)
-        if (!c.nome.trim() || !cents) continue
-        const day = Math.min(28, Math.max(1, Number(c.dia) || Number(today.slice(8, 10))))
-        let due = ymAtDay(ymOf(today), day)
-        if (due < today) due = ymAtDay(ymOf(addDays(ymAtDay(ymOf(today), 28), 7)), day)
-        addBill(d, { nome: c.nome, valorCentavos: cents, vencimento: due, tipo: 'a_pagar' })
-      }
-      if (d.changes.size === 0) throw new Error('Preencha pelo menos o saldo ou a renda.')
-    },
+    run: (d) => initialSetup(d, {
+      conta: 'Conta principal', saldoCentavos: parseMoney(saldo), rendaCentavos: parseMoney(valor), proximoRecebimento: prox || null, today,
+      contas: contas.map((c) => ({ nome: c.nome, valorCentavos: parseMoney(c.valor), dia: Number(c.dia) || null })),
+    }),
   }, 'Cadastro salvo. O livre já está calculado.')
   return (
     <section className="card stack" aria-label="Primeiro acesso" style={{ marginBottom: 16 }}>

@@ -4,7 +4,7 @@
  * exatamente as mesmas funções; o agente nunca grava por outro caminho.
  * Regras portadas de `data/repository/FinanceRepository.kt`.
  */
-import { type ISODate, type YM, addMonths, isValidDate, ymOf } from '../domain/civil'
+import { type ISODate, type YM, addDays, addMonths, isValidDate, ymAtDay, ymOf } from '../domain/civil'
 import { debtAfterPayment, installmentInMonth } from '../domain/cashflow'
 import { normalizeMerchant, type ImportItem } from '../domain/importer/analyze'
 import {
@@ -14,7 +14,7 @@ import {
   ADJUSTMENT_LABEL, ADJUSTMENT_ORIGIN, DEBT_PAYMENT_CATEGORY, DEBT_PAYMENT_ORIGIN, TIPO, novaTransacao,
   type Acompanhamento, type Conta, type Divida, type Fatura, type Importacao, type Memoria, type Objetivo, type Orcamento, type Transacao,
 } from '../domain/types'
-import { ConflictError, type Draft } from './store'
+import { ConflictError, newId, type Draft } from './draft'
 
 function need(cond: unknown, message: string): asserts cond {
   if (!cond) throw new Error(message)
@@ -118,7 +118,7 @@ export function addCardPurchase(d: Draft, input: CardPurchaseInput): SavedInvoic
   need(Number.isSafeInteger(input.valorCentavos) && input.valorCentavos >= input.parcelas, 'O valor precisa ser maior que zero.')
   need(isValidDate(input.data) && isValidDate(input.primeiroVencimento), 'A data não é válida.')
   need(input.primeiroVencimento >= input.data, 'A primeira fatura não pode vencer antes da compra.')
-  const compraId = crypto.randomUUID()
+  const compraId = newId()
   const base = Math.trunc(input.valorCentavos / input.parcelas)
   const remainder = input.valorCentavos % input.parcelas
   const out: SavedInvoice[] = []
@@ -389,4 +389,56 @@ export function importInvoice(d: Draft, input: ImportInput): { saved: SavedInvoi
     liquidoCentavos: items.reduce((a, t) => a + t.valorCentavos, 0), acaoId: input.acaoId, rev: 0,
   })
   return { saved, importacao }
+}
+
+// ── primeiro acesso ─────────────────────────────────────────────────────
+
+export interface InitialSetupInput {
+  /** Nome da conta bancária principal. */
+  conta: string
+  /** Saldo em conta hoje (pode ser zero ou negativo). */
+  saldoCentavos: number | null
+  /** Renda principal: valor e a data do próximo recebimento (depois de hoje). */
+  rendaCentavos: number | null
+  proximoRecebimento: ISODate | null
+  /** Margem de segurança; sem ela fica a padrão. */
+  margemCentavos?: number | null
+  contas?: { nome: string; valorCentavos: number | null; dia: number | null }[]
+  today: ISODate
+}
+
+/**
+ * "Começar do zero": conta principal, saldo de hoje, a renda principal recorrente e as contas
+ * que vencem logo. O livre sai disso pelo motor de sempre. Usado pelo web e pelo iOS.
+ */
+export function initialSetup(d: Draft, input: InitialSetupInput) {
+  const { today } = input
+  const conta = input.conta.trim() || 'Conta principal'
+  touchAccount(d, conta)
+  if (input.margemCentavos != null) {
+    need(Number.isSafeInteger(input.margemCentavos) && input.margemCentavos >= 0, 'A margem de segurança não pode ser negativa.')
+    d.s.meta.margemCentavos = input.margemCentavos
+  }
+  if (input.saldoCentavos) {
+    need(Number.isSafeInteger(input.saldoCentavos), 'O saldo não é um valor válido.')
+    d.put('transacoes', novaTransacao({
+      data: today, descricao: 'Saldo inicial', valorCentavos: input.saldoCentavos, categoria: 'Renda', contaOrigem: conta, tipo: TIPO.Receita, extra: true,
+    }))
+  }
+  if (input.rendaCentavos && input.rendaCentavos > 0) {
+    const prox = input.proximoRecebimento
+    need(prox && isValidDate(prox) && prox > today, 'Informe a data do próximo recebimento (depois de hoje).')
+    d.put('transacoes', novaTransacao({
+      data: prox, descricao: 'Salário', valorCentavos: input.rendaCentavos, categoria: 'Renda', contaOrigem: conta, tipo: TIPO.Receita,
+      recorrente: true, rendaPrincipal: true, diaRecorrencia: Number(prox.slice(8, 10)),
+    }))
+  }
+  for (const c of input.contas ?? []) {
+    if (!c.nome.trim() || !c.valorCentavos) continue
+    const day = Math.min(28, Math.max(1, c.dia || Number(today.slice(8, 10))))
+    let due = ymAtDay(ymOf(today), day)
+    if (due < today) due = ymAtDay(ymOf(addDays(ymAtDay(ymOf(today), 28), 7)), day)
+    addBill(d, { nome: c.nome, valorCentavos: c.valorCentavos, vencimento: due, tipo: 'a_pagar' })
+  }
+  need(d.changes.size > 0, 'Preencha pelo menos o saldo ou a renda.')
 }

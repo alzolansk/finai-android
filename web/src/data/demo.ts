@@ -5,7 +5,7 @@
 import { type ISODate, addDays, addMonths, ymAdd, ymAtDay, ymOf } from '../domain/civil'
 import { emptySnapshot, novaTransacao, type Snapshot } from '../domain/types'
 import { addBill, addCardPurchase, addEntry, contribute, payBill, saveGoal } from './commands'
-import { Draft } from './store'
+import { Draft } from './draft'
 
 export function demoSnapshot(today: ISODate, now: number): Snapshot {
   const d = new Draft(emptySnapshot(now), now)
