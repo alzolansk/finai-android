@@ -7,6 +7,33 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI Web, primeira entrega (16/11/2026, pasta `web/`, sem commit).** Briefing em
+`Fable-implementar-FinAI-Web.md` e protótipo aprovado "FinAI Web" (Artifact de design, `Main.dc.html`):
+o CSS, a navegação e os textos vieram dele; saíram a moldura do editor, a data fictícia e os dados de exemplo.
+- **Por que portar e não compartilhar o motor:** o domínio Kotlin depende de `java.time`, `org.json` e das
+  entidades do Room; virar Kotlin Multiplatform exigiria reestruturar o app com trabalho local pendente.
+  A porta TypeScript fica presa ao Android por cenários de referência gerados pelo próprio Kotlin
+  (`WebGoldenScenariosTest` → `web/tests/golden/*.json`), comparados até o centavo.
+- **Datas:** o backup grava o início do dia em milissegundos no fuso do aparelho. A web converte para data
+  civil: se todas as datas caem à meia-noite no fuso do navegador, usa o fuso local; senão, o deslocamento
+  mais comum entre as datas do arquivo (uma data a uma hora dele é horário de verão). Evento com hora
+  (`pagoEm`) usa só o deslocamento comum.
+- **Armazenamento:** um banco IndexedDB por espaço (pessoal, demonstração). Cada ação grava os registros e
+  o recibo (antes/depois) na mesma transação; o id da ação é a chave de idempotência; desfazer recusa se um
+  registro mudou depois (o total da fatura é a exceção: é recalculado dos itens).
+- **Importação:** cada linha guarda uma impressão digital do conteúdo (data, valor, estabelecimento
+  normalizado, parcela e ordinal no arquivo), então o mesmo conteúdo em outro formato é reconhecido e duas
+  compras idênticas continuam sendo duas. Estorno entra na categoria "Estornos". Fatura do mesmo cartão e
+  vencimento recebe os itens em vez de nascer outra; uma conta prevista à mão pode virar a fatura.
+- **Agente:** autorização do Android portada (`Authorization.classify`). O provedor, quando há, só escolhe a
+  ferramenta (linha JSON, como no Android); valor em dinheiro que o usuário não escreveu descarta a
+  interpretação. Proposta guarda registro e versão; qualquer outro assunto a encerra.
+- **Validado:** 98 testes (`npm test`), `tsc`, `vite build`, e no navegador os dois fluxos pedidos, os quatro
+  formatos da fatura de exemplo (OCR local, sem CDN), largura de celular e recarga com o servidor desligado.
+- **Achados no teste de navegador, corrigidos:** tabela de revisão espremida em telas médias (agora se
+  compacta pela própria largura), fatura atrasada sumia do dia do vencimento na Agenda, classe `.chip.in`
+  herdava o estilo de campo `.in`, import circular entre o shell e as telas quebrava o recarregamento a quente.
+
 **Check-up do assistente: parcelado, fontes e o que está cadastrado (15/11/2026, `main`, sem commit; não visto em
 aparelho).** Relato com prints: "gasto de 274 na shein, pago em 4 parcelas quinzenais" virou "Parcela de dívida" e a
 pergunta não aceitava "lance como gasto"; "faltariam R$ 61,83 em 14/12" não existia na Agenda (era a estimativa do dia a dia).

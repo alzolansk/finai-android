@@ -1,0 +1,50 @@
+/** Dinheiro sempre em centavos inteiros. Nada aqui usa ponto flutuante para somar. */
+
+export function brl(cents: number): string {
+  const neg = cents < 0
+  const abs = Math.abs(Math.trunc(cents))
+  const int = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  const dec = String(abs % 100).padStart(2, '0')
+  return `${neg ? '− ' : ''}R$ ${int},${dec}`
+}
+
+/** Com sinal explícito: "+ R$ 10,00" / "− R$ 10,00". */
+export function brlSigned(cents: number): string {
+  return cents > 0 ? `+ ${brl(cents)}` : brl(cents)
+}
+
+/**
+ * Lê um valor digitado ("35,90", "R$ 1.234,56", "1234.5", "40") em centavos. Nulo se não for
+ * um número. Sem vírgula nem ponto decimal, vale como reais inteiros.
+ */
+export function parseMoney(text: string): number | null {
+  const raw = text.replace(/[R$\s]/gi, '')
+  if (!raw) return null
+  const neg = raw.startsWith('-') || raw.startsWith('−')
+  const body = raw.replace(/^[-−+]/, '')
+  if (!/^\d[\d.,]*$/.test(body)) return null
+  let intPart = body
+  let decPart = ''
+  const comma = body.lastIndexOf(',')
+  const dot = body.lastIndexOf('.')
+  const sep = comma >= 0 ? comma : dot >= 0 && body.length - dot - 1 <= 2 ? dot : -1
+  if (sep >= 0) {
+    intPart = body.slice(0, sep)
+    decPart = body.slice(sep + 1)
+    if (decPart.length > 2 || /[.,]/.test(decPart)) return null
+  }
+  intPart = intPart.replace(/[.,]/g, '')
+  if (!/^\d*$/.test(intPart) || intPart.length > 11) return null
+  const cents = Number(intPart || '0') * 100 + Number(decPart.padEnd(2, '0') || '0')
+  return neg ? -cents : cents
+}
+
+/** Texto para um campo de valor: "1.234,56" (sem R$). */
+export function moneyInput(cents: number): string {
+  return brl(cents).replace('R$ ', '').replace('− ', '-')
+}
+
+/** Plural simples: count(2, 'lançamento', 'lançamentos'). */
+export function count(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`
+}

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+dev-dist/
+# Motor de OCR e idioma: copiados de node_modules por "npm run ocr" (21 MB).
+public/ocr/
+*.local

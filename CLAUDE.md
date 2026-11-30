@@ -11,7 +11,7 @@ App de finanças pessoais, **uso pessoal** (não vai para a Play Store; `RELEASE
 são só referência). Kotlin + Compose, Room **v22** (`FINAI_DB_VERSION`), `minSdk` 26, `targetSdk` 34.
 Navegação: Hoje · Agenda · [+] · Gastos · Planos, com Caixa e Assistente no cabeçalho.
 
-**Última entrega: melhorias pós check-up (branch `claude/melhorias-pos-checkup`, 6 commits).**
+**Última entrega: melhorias pós check-up (no `main` desde 16/11).**
 700 testes JVM, `assemblePessoal` e `compileDebugAndroidTestKotlin` verdes. O que entrou:
 - **Conciliação:** o campo do saldo guarda só os dígitos e desenha a máscara por cima (`CentsMask`);
   reescrever o texto a cada tecla reiniciava o teclado (o "FinAI isn't responding" de 08/11).
@@ -40,6 +40,12 @@ Navegação: Hoje · Agenda · [+] · Gastos · Planos, com Caixa e Assistente n
 - **Widget** "Livre até o salário" (`data/widget/FreeWidget.kt`, RemoteViews) com atalho de lançar.
 - **Bloqueio do app** (`ui/components/AppLock.kt`): biometria ou senha do aparelho, sem biblioteca
   nova; volta a pedir depois de 60 s fora. Com ele ligado o widget esconde o valor.
+  **Correção de 16/11:** o app fechava ao abrir com o bloqueio ligado (`SecurityException: Must
+  have USE_BIOMETRIC permission`). O `BiometricPrompt` do sistema exige essa permissão no manifesto
+  (a biblioteca androidx a traria junto; aqui não há biblioteca). Agora está declarada e
+  `promptUnlock` nunca lança: cai para a tela de senha do aparelho e, sem ela, abre. Reproduzido e
+  conferido no emulador com PIN (abre o diálogo, a senha desbloqueia). Lição: função que depende
+  de senha no aparelho tem de ser testada num emulador com senha.
 - **Visão do ano** (`domain/closing/YearOverview.kt`): em Gastos › ano, a sobra de cada mês e as
   categorias que mais mudaram.
 
@@ -51,10 +57,27 @@ está registrado. 21 testes instrumentados verdes: `FinaiDatabaseMigrationTest`,
 
 **Não validado:** no celular, nada desta entrega nem das três anteriores do assistente (janela de
 fontes, chat novo, parcelado fora do cartão). No emulador não foram exercitados: a compra no cartão
-pelo chat, gravar o backup numa pasta, o desbloqueio por biometria (o AVD não tem senha), o widget
+pelo chat, gravar o backup numa pasta, a biometria em si (só a senha foi testada), cancelar o diálogo de desbloqueio, o widget
 na tela inicial, a sugestão de conta fixa e a notificação não reconhecida. Notificação real de
 banco e chave real de IA nunca foram testadas. O executor do assistente contra o Room segue sem
 teste instrumentado.
+
+**FinAI Web (pasta `web/`, 16/11, sem commit).** React + TypeScript + Vite, IndexedDB, PWA offline.
+Guia próprio em `web/README.md` (como rodar, organização, inventário de controles, o que falta).
+- O motor de saldo/projeção/livre e o importador foram **portados** para TypeScript (`web/src/domain/`),
+  não compartilhados. A paridade é garantida por cenários: `app/src/test/.../web/WebGoldenScenariosTest.kt`
+  grava backup + números do Kotlin em `web/tests/golden/`, e `web/tests/golden.test.ts` exige igualdade
+  até o centavo. **Mudou regra em `domain/balance`, `domain/projection`, `MonthCashFlow`,
+  `CashFlowTimeline.monthMovements`, `RecurringSeries`, `DebtSchedule` ou no `BackupCodec`? Regenere os
+  cenários e rode `npm test` em `web/`.**
+- Conferido no navegador (16/11): importar backup (números iguais aos do Android), fatura de exemplo em
+  CSV/XLSX/PDF/foto por OCR, revisão com categoria corrigida, fatura na Agenda, agente respondendo
+  transporte da fatura (R$ 23,45) e abrindo a linha, lançar pelo agente + desfazer com Hoje e Agenda
+  voltando, celular (375 px) e modo offline do build.
+- **Não feito:** sincronização Android↔web ("Conectar Android"), reembolsos, reserva para contas
+  grandes, fechamento do mês, edição da divisão do salário. **Não validado:** provedor de IA ao vivo
+  (sem chave nesta máquina), backup real do celular (testado com backups gerados pelo `BackupCodec`),
+  "O que mudou no meu dinheiro?" (precisa de um segundo dia de uso).
 
 ## Regras que continuam valendo
 
