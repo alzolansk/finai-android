@@ -7,7 +7,53 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
-**FinAI Web, primeira entrega (16/11/2026, pasta `web/`, sem commit).** Briefing em
+**FinAI iOS, Fase 2 · Dados locais e migração do Android (29/11/2026, pasta `ios/`, `main`).**
+- **Comandos compartilhados, não copiados:** o `Draft` saiu do `web/src/data/store.ts` para
+  `web/src/data/draft.ts`, junto com as regras de gravar (`runAction`) e de desfazer (`planUndo`, a
+  exceção da fatura incluída). O `store.ts` do web e o `ios/src/data/store.ts` só leem e gravam as
+  mudanças que essas funções devolvem. `crypto.randomUUID` e `structuredClone` ganharam alternativa
+  (`newId`, `clone`), porque o Hermes do iPhone não garante os dois. O cadastro inicial do web
+  (que morava em `ui/hoje.tsx`) virou o comando `initialSetup`, usado pelos dois.
+- **Esquema:** uma tabela por entidade com `id`, `rev` e o registro em JSON, mais `acoes`, `meta` e
+  `kv`. Escolhido para um campo novo em `types.ts` (que o motor já sabe ler) não exigir migração;
+  versão em `PRAGMA user_version`, banco de versão mais nova é recusado sem tocar em nada.
+- **Gravação:** uma fila no `SqliteStore` (o duplo toque espera o primeiro e cai na idempotência) e
+  a transação exclusiva do `expo-sqlite` no iPhone; depois de cada gravação o snapshot é relido do
+  disco. Um arquivo por espaço (`finai-pessoal.db`, `finai-demo.db`).
+- **Testes:** Jest (`jest-expo`) com um `SqlDb` sobre o `node:sqlite` do Node 22, pego por
+  `process.getBuiltinModule` para o Jest não tentar resolver. Os backups do Kotlin em
+  `web/tests/golden/` são gravados, fechados, reabertos (snapshot igual e o mesmo livre do Android)
+  e exportados/reimportados.
+- **Navegador:** o `expo-sqlite` web precisa de SharedArrayBuffer; o `metro.config.js` manda os
+  cabeçalhos COOP/COEP. Para simular o seletor de arquivo no navegador do Claude foi preciso
+  interceptar o `dispatchEvent` do `<input type=file>` (o picker do Expo não chama `click()`).
+- **Validado:** `tsc`, lint, 22 testes, `expo export --platform ios`, web com 98 testes; no navegador
+  (390 px): começar do zero (livre R$ 1.500 = saldo R$ 2.000 − margem R$ 500), recarregar mantendo,
+  desfazer pelo histórico voltando ao primeiro uso, demonstração, e importar `multiplas_contas.json`
+  com prévia e aplicar. **Não validado:** no iPhone, a folha de compartilhar, o seletor de Arquivos,
+  backup real do celular Android.
+
+**FinAI iOS, Fase 0 · Fundação (29/11/2026, pasta `ios/`, `main`).** Plano em `planning-ios.md`.
+- **Por que sem EAS:** build do EAS para aparelho exige o Apple Developer Program pago para assinar.
+  O caminho grátis é o `.ipa` sem assinatura (`expo prebuild` + `xcodebuild CODE_SIGNING_ALLOWED=NO`)
+  num Mac do GitHub Actions, grátis porque o repositório é público, assinado pelo Sideloadly com o
+  Apple ID grátis. O Expo Go não tem cota: é o ciclo do dia a dia.
+- **Motor compartilhado:** o app importa `web/src/domain` (`@domain/*`). O domínio só depende de
+  `fflate`; o Metro observa a pasta e um `resolveRequest` resolve o `fflate` pelo `ios/node_modules`,
+  porque o `web/node_modules` não existe no build da nuvem e um arquivo fora das pastas observadas
+  quebra o Metro. `web/src/data` (IndexedDB) ficou de fora; a Fase 2 separa o `Draft` do `store.ts`.
+- **Abas:** as "headless" do Expo Router (`expo-router/ui`), porque o "+" do meio não é aba. Os
+  `TabTrigger` precisam ser filhos diretos do componente dentro do `TabList asChild` (é ali que o
+  `Tabs` os procura), por isso a ilha (`NavShell`) só desenha os filhos que recebe.
+- **Fonte:** a Inter do Android carregada em tempo de execução com um nome por peso (`Inter-700`),
+  que vale igual no Expo Go, no app instalado e no navegador. O plugin `expo-font` foi tirado: ele
+  embute a fonte pelo nome PostScript, diferente no Expo Go.
+- **Validado:** `tsc`, lint, `expo export --platform ios` no Windows, e no navegador (375 px) as cinco
+  abas, Caixa, Assistente, Lançar e a troca de tema persistida, sem erro no console.
+  **Não validado:** no iPhone. Também entraram aqui os commits pendentes da correção da biometria
+  de 16/11 e do FinAI Web.
+
+**FinAI Web, primeira entrega (16/11/2026, pasta `web/`, commitado em 29/11).** Briefing em
 `Fable-implementar-FinAI-Web.md` e protótipo aprovado "FinAI Web" (Artifact de design, `Main.dc.html`):
 o CSS, a navegação e os textos vieram dele; saíram a moldura do editor, a data fictícia e os dados de exemplo.
 - **Por que portar e não compartilhar o motor:** o domínio Kotlin depende de `java.time`, `org.json` e das

@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import { dmy } from '@domain/civil'
 import { count } from '@domain/money'
 
-import { Badge, Panel, ProgressTrack, SectionHeader, Txt } from '@/components/base'
+import { Badge, EmptyState, Panel, ProgressTrack, SectionHeader, Txt } from '@/components/base'
 import { TabScreen } from '@/components/chrome'
 import { money } from '@/format'
 import { useFinance } from '@/state/finance'
@@ -16,6 +16,7 @@ export default function Planos() {
       <View>
         <SectionHeader title="Metas" />
         <View style={{ gap: 12 }}>
+          {f.snapshot.objetivos.length === 0 ? <EmptyState text="Nenhuma meta ainda." /> : null}
           {f.snapshot.objetivos.map((g) => {
             const progress = g.valorAlvoCentavos > 0 ? g.valorGuardadoCentavos / g.valorAlvoCentavos : 0
             return (
@@ -34,6 +35,7 @@ export default function Planos() {
       <View>
         <SectionHeader title="Compromissos" />
         <View style={{ gap: 12 }}>
+          {f.snapshot.dividas.length === 0 ? <EmptyState text="Nenhuma dívida ou parcelamento." /> : null}
           {f.snapshot.dividas.map((d) => (
             <Panel key={d.id}>
               <Txt t="subtitle">{d.nome}</Txt>

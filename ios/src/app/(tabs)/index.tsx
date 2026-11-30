@@ -38,6 +38,7 @@ export default function Hoje() {
 
       <Panel>
         <SectionHeader title="Metas" action="Planos ›" onAction={() => router.navigate('/planos')} />
+        {f.snapshot.objetivos.length === 0 ? <Txt t="support" color="textMuted">Nenhuma meta ainda.</Txt> : null}
         {f.snapshot.objetivos.slice(0, 2).map((g) => {
           const progress = g.valorAlvoCentavos > 0 ? g.valorGuardadoCentavos / g.valorAlvoCentavos : 0
           return (

@@ -1,9 +1,9 @@
 /**
  * Números das telas, calculados pelo motor compartilhado (`web/src/domain`). Nenhuma regra mora
- * aqui: só escolhe o snapshot (fixo, na Fundação) e chama o domínio. Na Fase 2 o snapshot passa
- * a vir do SQLite por um store (Zustand) e este hook continua com a mesma forma.
+ * aqui: pega o snapshot do estado (SQLite, relido a cada gravação) e chama o domínio.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { AppState } from 'react-native'
 
 import {
   balanceByAccount, freeToSpend, monthMovements, project, type FreeToSpend, type Movement, type AccountSplit,
@@ -12,7 +12,7 @@ import { addDays, todayLocal, ymAtDay, ymOf, type ISODate } from '@domain/civil'
 import { byCategory, consumption } from '@domain/queries'
 import type { Snapshot } from '@domain/types'
 
-import { demoSnapshot } from '@/fixtures/demo'
+import { useApp } from './app'
 
 export interface Finance {
   today: ISODate
@@ -42,15 +42,18 @@ export function computeFinance(snapshot: Snapshot, today: ISODate): Finance {
   }
 }
 
-/** Um snapshot fixo por dia, o mesmo para todas as telas (as abas mostram os mesmos números). */
-let cached: { today: ISODate; finance: Finance } | null = null
-
-function demoFinance(today: ISODate): Finance {
-  if (cached?.today !== today) cached = { today, finance: computeFinance(demoSnapshot(today, Date.now()), today) }
-  return cached.finance
+/** Hoje, atualizado quando o app volta ao primeiro plano (o dia pode ter virado). */
+export function useToday(): ISODate {
+  const [today, setToday] = useState(() => todayLocal())
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') setToday(todayLocal()) })
+    return () => sub.remove()
+  }, [])
+  return today
 }
 
 export function useFinance(): Finance {
-  const [today] = useState(() => todayLocal())
-  return useMemo(() => demoFinance(today), [today])
+  const today = useToday()
+  const snapshot = useApp((s) => s.snapshot)
+  return useMemo(() => computeFinance(snapshot, today), [snapshot, today])
 }

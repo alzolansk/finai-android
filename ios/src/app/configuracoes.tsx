@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 
 import { Divider, Icon, icons, Panel, SectionHeader, Txt } from '@/components/base'
 import { InnerScreen } from '@/components/chrome'
+import { DataSettings } from '@/components/data-settings'
 import { useColors, useTheme, type ThemePref } from '@/theme/theme'
 
 const OPTIONS: { pref: ThemePref; label: string; hint: string }[] = [
@@ -11,7 +12,7 @@ const OPTIONS: { pref: ThemePref; label: string; hint: string }[] = [
   { pref: 'dark', label: 'Escuro', hint: 'Sempre escuro' },
 ]
 
-/** Configurações: o único lugar com a escolha de tema (regra do projeto). */
+/** Configurações: o único lugar com a escolha de tema (regra do projeto) e os seus dados. */
 export default function Configuracoes() {
   const { pref, setPref } = useTheme()
   const c = useColors()
@@ -35,11 +36,12 @@ export default function Configuracoes() {
           ))}
         </Panel>
       </View>
+      <DataSettings />
       <View>
         <SectionHeader title="Sobre" />
         <Panel>
           <Txt t="body">FinAI para iPhone · versão {Constants.expoConfig?.version ?? '—'}</Txt>
-          <Txt t="small" color="textMuted" style={{ marginTop: 4 }}>Fundação: telas com dados de exemplo. Seus dados entram na Fase 2 (importar o backup do Android).</Txt>
+          <Txt t="small" color="textMuted" style={{ marginTop: 4 }}>Seus dados ficam neste iPhone (SQLite). Nenhum dado financeiro sai sem você exportar.</Txt>
         </Panel>
       </View>
     </InnerScreen>

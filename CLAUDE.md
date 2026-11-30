@@ -5,7 +5,7 @@ O que construir e por quê está em `planning.md` (fases 0–7) e `planning-v2.m
 O histórico detalhado de cada entrega (causas de bugs, decisões, o que foi e não foi validado)
 está em `docs/HISTORICO.md`: consulte a seção do assunto antes de mexer numa área, não leia inteiro.
 
-## Estado atual (16/11/2026)
+## Estado atual (29/11/2026)
 
 App de finanças pessoais, **uso pessoal** (não vai para a Play Store; `RELEASE.md` e `play-store/`
 são só referência). Kotlin + Compose, Room **v22** (`FINAI_DB_VERSION`), `minSdk` 26, `targetSdk` 34.
@@ -62,7 +62,7 @@ na tela inicial, a sugestão de conta fixa e a notificação não reconhecida. N
 banco e chave real de IA nunca foram testadas. O executor do assistente contra o Room segue sem
 teste instrumentado.
 
-**FinAI Web (pasta `web/`, 16/11, sem commit).** React + TypeScript + Vite, IndexedDB, PWA offline.
+**FinAI Web (pasta `web/`, 16/11, commitado em 29/11).** React + TypeScript + Vite, IndexedDB, PWA offline.
 Guia próprio em `web/README.md` (como rodar, organização, inventário de controles, o que falta).
 - O motor de saldo/projeção/livre e o importador foram **portados** para TypeScript (`web/src/domain/`),
   não compartilhados. A paridade é garantida por cenários: `app/src/test/.../web/WebGoldenScenariosTest.kt`
@@ -78,6 +78,29 @@ Guia próprio em `web/README.md` (como rodar, organização, inventário de cont
   grandes, fechamento do mês, edição da divisão do salário. **Não validado:** provedor de IA ao vivo
   (sem chave nesta máquina), backup real do celular (testado com backups gerados pelo `BackupCodec`),
   "O que mudou no meu dinheiro?" (precisa de um segundo dia de uso).
+
+**FinAI iOS (pasta `ios/`, 29/11, Fases 0 e 2).** Plano completo, da Fundação à 1.0, em
+`planning-ios.md`; guia em `ios/README.md`. Expo SDK 58 + React Native + TypeScript + Expo Router,
+**sem Mac e sem pagar**: Expo Go no dia a dia, `.ipa` sem assinatura do workflow
+`.github/workflows/ios-ipa.yml` (Mac do GitHub, grátis em repo público) assinado pelo Sideloadly com
+Apple ID grátis. Sem EAS.
+- O motor é o do web (`@domain/*` → `web/src/domain`), **compartilhado, não copiado**: porta nova do
+  Kotlin entra lá, com cenário golden. O `ios/metro.config.js` observa a pasta e resolve o `fflate`
+  pelo `ios/node_modules`.
+- Fase 0: tema claro/escuro e Inter do Android, abas Hoje · Agenda · + · Gastos · Planos, Caixa,
+  Assistente, Configurações (tema), Lançar em folha.
+- Fase 2: SQLite (`ios/src/data/`, uma tabela por entidade, migração por `PRAGMA user_version`),
+  Zustand (`ios/src/state/app.ts`), primeiro uso (backup do Android, do zero, demonstração em banco
+  separado), exportar/importar backup, desfazer (aviso e histórico em Configurações). **Os comandos
+  também são compartilhados:** `web/src/data/draft.ts` (rascunho, `runAction`, `planUndo`) e
+  `commands.ts` servem ao IndexedDB do web e ao SQLite do iOS (`@data/*`); o cadastro inicial virou
+  o comando `initialSetup`. Mudou regra de gravar/desfazer? É no `draft.ts`, e valem `npm test` nas duas pastas.
+- Conferido: `tsc`, lint, `npm test` (22 testes da camada SQLite sobre `node:sqlite`, incluindo os
+  seis backups do Kotlin com o mesmo livre depois de gravar e reabrir), `expo export --platform ios`
+  e, no navegador (390 px): começar do zero, recarregar mantendo, desfazer pelo histórico,
+  demonstração e importar um backup do Android pela tela. **Não validado:** nada no iPhone (Expo Go
+  e `.ipa`), a folha de compartilhar e o seletor de Arquivos nativos, backup real do celular.
+  Bundle id `com.finai.app.ios` não muda nunca.
 
 ## Regras que continuam valendo
 

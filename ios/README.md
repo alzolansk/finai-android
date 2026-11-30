@@ -50,6 +50,7 @@ app, e os dados ficam no antigo.
 ```powershell
 npm run typecheck
 npm run lint
+npm test
 npm run export:ios
 ```
 
@@ -63,11 +64,29 @@ compartilhado antes de gastar um build na nuvem.
 | `src/app/` | Rotas (Expo Router). `(tabs)/`: Hoje · Agenda · Gastos · Planos (o "+" do meio abre `lancar`). `caixa`, `assistente`, `configuracoes`. |
 | `src/theme/` | Tokens claro/escuro do Android (`colors.ts`), escala Inter e raios (`type.ts`), tema escolhido só em Configurações (`theme.tsx`). |
 | `src/components/` | `base.tsx` (painel, botão, linha de dinheiro, selo, barra de progresso, ícone), `chrome.tsx` (cabeçalho, telas internas, barra de abas). |
-| `src/state/finance.ts` | Os números das telas, calculados pelo motor compartilhado. |
-| `src/fixtures/demo.ts` | Dados fictícios da Fundação. Saem na Fase 2 (SQLite + backup do Android). |
-| `../web/src/domain/` | **Motor compartilhado com o FinAI Web** (`@domain/*`): saldo, projeção, livre, séries, backup, importador. Não copie: importe. O `metro.config.js` observa essa pasta e resolve o `fflate` pelo `node_modules` daqui. |
+| `src/data/` | SQLite: `schema.ts` (tabelas e migrações, nunca destrutivas, versão em `PRAGMA user_version`), `store.ts` (`SqliteStore`: ler, gravar uma ação numa transação, desfazer, substituir tudo), `sqlite.ts` (o `expo-sqlite`, um arquivo por espaço), `backup-files.ts` (escolher o backup em Arquivos e exportar pela folha de compartilhar). |
+| `src/state/app.ts` | Estado (Zustand): espaço aberto (base pessoal ou demonstração), snapshot em memória relido depois de cada gravação, `commit`, `undo`, última ação para o "Desfazer". |
+| `src/state/finance.ts` | Os números das telas, calculados pelo motor compartilhado sobre o snapshot. |
+| `src/components/` | Além da base: `welcome.tsx` (primeiro uso), `backup.tsx` (prévia do backup), `data-settings.tsx` (Configurações › Seus dados), `undo.tsx` (aviso com Desfazer), `form.tsx` (campos). |
+| `../web/src/domain/` | **Motor compartilhado com o FinAI Web** (`@domain/*`): saldo, projeção, livre, séries, backup, importador. Não copie: importe. |
+| `../web/src/data/` | **Comandos compartilhados** (`@data/*`): `draft.ts` (rascunho, gravar e desfazer), `commands.ts` (as únicas funções que mudam dados), `demo.ts`. Nunca importe o `store.ts` de lá (é IndexedDB). O `metro.config.js` observa as duas pastas e resolve o `fflate` pelo `node_modules` daqui. |
 
-## O que a Fundação ainda não tem
+## Dados (Fase 2)
 
-Dados de verdade (Fase 2), qualquer gravação, Face ID, notificações, assistente e importação.
-As telas mostram números reais do motor sobre dados fictícios.
+- **Primeiro uso:** importar o backup do Android (arquivo `.json` em Arquivos ou iCloud Drive, com
+  prévia), começar do zero (conta, saldo, renda principal e o dia em que cai, margem) ou ver a
+  demonstração, num banco separado (`finai-demo.db`). A escolha do espaço fica no AsyncStorage.
+- **Ponte com o Android:** Configurações › Seus dados › Exportar (folha de compartilhar) e Importar
+  (substitui a base pessoal; com dados nela, pede confirmação). É o mesmo formato do Android e do web.
+- **Desfazer:** aviso por 8 s depois de cada gravação e o histórico em Configurações.
+- **Esquema:** uma tabela por entidade, `id` e `rev` em coluna e o registro em JSON. Campo novo no
+  tipo não pede migração; passo novo entra no fim de `MIGRATIONS` em `src/data/schema.ts`.
+- **Testes:** `npm test` (Jest) roda a camada SQLite sobre o `node:sqlite` do Node 22 (o mesmo SQLite
+  do iPhone): migração, gravação atômica e idempotente, desfazer, e os seis backups do Kotlin em
+  `web/tests/golden/` gravados, reabertos e reexportados com o mesmo livre.
+- **No navegador** o `expo-sqlite` roda em WebAssembly (só para conferir telas; um pouco mais lento).
+
+## O que ainda não tem
+
+Lançar de verdade pelo "+" (Fase 5), Face ID, notificações, assistente e importação de fatura.
+Agenda, Gastos e Planos mostram os dados reais, mas ainda sem as ações de cada tela (Fases 3 a 8).

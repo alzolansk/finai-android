@@ -438,3 +438,14 @@ testes instrumentados ainda precisam de uma máquina em que o Gradle baixe as de
   notificações vem de modelos fixos, sem IA; (f) o chat de compra continua no `ScenarioSimulator`
   antigo, com o cartão "Registrar compra" (`PurchaseScenario.toRecords` não saiu).
 - **v2, Fase 1 (08/11/2026): a decisao de 10/10 "o saldo recomeca a cada salario" esta revogada** (A4 do planning-v2). O saldo em conta e continuo (soma tudo o que foi efetivado desde o primeiro lancamento, ate 24 meses) e o livre e o menor saldo previsto ate a vespera da proxima renda menos a margem de seguranca (padrao R$ 300). Falta so com saldo previsto negativo. Detalhes e ressalvas em `planning-v2.md`.
+- **FinAI iOS, respondidas em 29/11/2026** (plano completo em `planning-ios.md`):
+  - Código em `ios/` neste repositório (público), usando o motor de `web/src/domain` sem cópia.
+  - Sem Mac e sem pagar: Expo Go (SDK 58) no dia a dia; `.ipa` sem assinatura compilado no
+    GitHub Actions e assinado pelo Sideloadly com o Apple ID grátis, renovação automática a cada
+    7 dias. **Sem EAS** (build de aparelho exige o Apple Developer Program) e **sem Apple Developer
+    Program** para o app principal.
+  - IA igual ao Android: chave do usuário no aparelho (Keychain), sem backend.
+  - Visual do Android até o design com Liquid Glass chegar (Fase 12 do iOS).
+  - Aceito: o iOS não lê notificação/SMS de banco (alternativa: automação do Atalhos), não tem
+    push remoto (só notificação local) e não garante rotina em segundo plano. Widgets, Atalhos e
+    Apple Watch ficam como desejáveis (Fase 13), o Watch com risco de exigir conta paga.

@@ -1,14 +1,31 @@
-// O app iOS usa o motor do FinAI Web (web/src/domain) sem cópia: o Metro passa a observar
-// essa pasta, e os pacotes que ela importa (fflate) são resolvidos pelo node_modules daqui,
-// porque no build da nuvem o web/node_modules não existe.
+// O app iOS usa o motor do FinAI Web (web/src/domain) e os comandos que mudam dados
+// (web/src/data: draft, commands, demo) sem cópia: o Metro passa a observar essas pastas, e os
+// pacotes que elas importam (fflate) são resolvidos pelo node_modules daqui, porque no build da
+// nuvem o web/node_modules não existe. O web/src/data/store.ts (IndexedDB) nunca é importado aqui.
 const path = require('path')
 const { getDefaultConfig } = require('expo/metro-config')
 
 const projectRoot = __dirname
-const domainRoot = path.resolve(projectRoot, '../web/src/domain')
+const shared = ['../web/src/domain', '../web/src/data'].map((p) => path.resolve(projectRoot, p))
 
 const config = getDefaultConfig(projectRoot)
-config.watchFolders = [...(config.watchFolders ?? []), domainRoot]
+config.watchFolders = [...(config.watchFolders ?? []), ...shared]
+
+// O expo-sqlite no navegador (só para conferir telas no Windows) roda em WebAssembly e precisa
+// de SharedArrayBuffer, que o navegador só libera com estes dois cabeçalhos.
+config.resolver.assetExts = [...config.resolver.assetExts, 'wasm']
+const enhance = config.server?.enhanceMiddleware
+config.server = {
+  ...config.server,
+  enhanceMiddleware: (middleware, server) => {
+    const base = enhance ? enhance(middleware, server) : middleware
+    return (req, res, next) => {
+      res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless')
+      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin')
+      return base(req, res, next)
+    }
+  },
+}
 
 const sharedDeps = new Set(['fflate'])
 const defaultResolve = config.resolver.resolveRequest

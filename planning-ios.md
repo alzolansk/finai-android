@@ -8,8 +8,10 @@ fechar cada fase.
 
 | Fase | Situação |
 |---|---|
-| 0 · Fundação | em andamento (29/11) |
-| 1 – 14 | não começadas |
+| 0 · Fundação | feita (29/11); falta conferir no iPhone |
+| 1 · Primeiro app instalado | não começada (depende de você instalar o `.ipa`) |
+| 2 · Dados locais e migração do Android | feita (29/11); conferida no Node e no navegador, falta no iPhone |
+| 3 – 14 | não começadas |
 
 ## 1. Decisões (não reabra sem pedir)
 
