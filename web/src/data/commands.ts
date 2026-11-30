@@ -226,6 +226,17 @@ export function editEntry(d: Draft, input: EditInput): number {
   return stored.id
 }
 
+/**
+ * "Tornar fixo" (sugestão de conta fixa no Início): o lançamento mais recente vira "todo mês" a
+ * partir da data dele. Os meses anteriores ficam como foram lançados; os próximos entram na previsão.
+ */
+export function makeRecurring(d: Draft, id: number, expectedRev?: number | null): Transacao {
+  const stored = d.expect<Transacao>('transacoes', id, expectedRev, 'Esse lançamento')
+  need(stored.tipo === TIPO.Gasto && stored.faturaId == null && stored.compraId == null, 'Só um gasto avulso fora do cartão vira conta fixa.')
+  need(!stored.recorrente, 'Esse lançamento já se repete todo mês.')
+  return d.put('transacoes', { ...stored, recorrente: true })
+}
+
 export interface DeleteInput { id: number; rev?: number | null; month?: YM; scope?: EditScope | null }
 
 /** Exclusão: desfaz também o que o lançamento mexeu (meta, fatura, dívida). */

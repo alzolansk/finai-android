@@ -48,3 +48,16 @@ export function moneyInput(cents: number): string {
 export function count(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
+
+/**
+ * Em reais inteiros, como o `formatBrl0` do Android: "R$ 1.235". Para frases, não para contas.
+ * Arredonda meio real para o par, como o `NumberFormat` do Java.
+ */
+export function brl0(cents: number): string {
+  const neg = cents < 0
+  const abs = Math.abs(Math.trunc(cents))
+  const rest = abs % 100
+  const floor = (abs - rest) / 100
+  const reais = rest > 50 || (rest === 50 && floor % 2 === 1) ? floor + 1 : floor
+  return `${neg ? '− ' : ''}R$ ${String(reais).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`
+}

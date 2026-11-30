@@ -10,6 +10,7 @@ import com.finai.app.data.local.entity.TransacaoEntity
 import com.finai.app.domain.balance.AccountBalance
 import com.finai.app.domain.balance.FreeToSpend
 import com.finai.app.domain.balance.NextIncomeFinder
+import com.finai.app.domain.closing.YearOverview
 import com.finai.app.domain.projection.CashFlowProjection
 import com.finai.app.domain.projection.PaymentWindow
 import com.finai.app.domain.projection.VariableProvision
@@ -203,6 +204,8 @@ class WebGoldenScenariosTest {
             val provision = VariableProvision.of(s.contas, s.transacoes, s.dividas, today)
             val withProvision = CashFlowProjection.of(s.contas, s.transacoes, s.dividas, today, end, provision = provision)
             val window = PaymentWindow.of(projection, s.buy, s.margin)
+            // Fase 5 do iOS: a visão do ano do Início (gráfico "Ano") tem de bater com a do Android.
+            val year = YearOverview.of(s.contas, s.transacoes, s.dividas, today.year, today)
 
             val expected = JSONObject()
                 .put("accountCents", account)
@@ -226,6 +229,10 @@ class WebGoldenScenariosTest {
                 .put("paymentWindow", JSONObject().put("amountCents", s.buy).put("firstViable", window.firstViable?.toString() ?: JSONObject.NULL)
                     .put("firstWithMargin", window.firstWithMargin?.toString() ?: JSONObject.NULL)
                     .put("lowestAfterCents", window.lowestAfter?.cents ?: JSONObject.NULL))
+                .put("yearOverview", JSONObject()
+                    .put("months", JSONArray(year.months.map { JSONArray().put(it.month.toString()).put(it.inCents).put(it.outCents).put(it.partial) }))
+                    .put("trends", JSONArray(year.trends.map { JSONArray().put(it.categoria).put(it.recentMonthlyCents).put(it.previousMonthlyCents) }))
+                    .put("headline", year.headline()))
 
             val out = JSONObject().put("name", s.name).put("today", s.today).put("marginCents", s.margin)
                 .put("accounts", JSONArray(s.accounts)).put("projectionEnd", end.toString()).put("backup", BackupCodec.encode(backup)).put("expected", expected)
