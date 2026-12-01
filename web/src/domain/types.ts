@@ -83,6 +83,19 @@ export interface Objetivo extends Versioned {
   descricao: string
   concluidoEm: number | null
   aporteMensalCentavos: number
+  /**
+   * iOS/web (Fase 8): o que a meta junta (passagens, hotel…). O Android não conhece: vai no backup
+   * em `web.metas` e volta na importação.
+   */
+  itens?: ItemMeta[] | null
+}
+
+/** Um item dentro da meta. `feito`: já comprado ou pago. */
+export interface ItemMeta {
+  id: string
+  nome: string
+  valorCentavos: number
+  feito: boolean
 }
 
 export interface Divida extends Versioned {

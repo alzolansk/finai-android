@@ -13,7 +13,7 @@ import {
 } from '../domain/series'
 import {
   ADJUSTMENT_LABEL, ADJUSTMENT_ORIGIN, DEBT_PAYMENT_CATEGORY, DEBT_PAYMENT_ORIGIN, TIPO, novaTransacao,
-  type Acompanhamento, type Cartao, type Conta, type ContaBancaria, type Divida, type Fatura, type Importacao, type Memoria, type Objetivo,
+  type Acompanhamento, type Assinatura, type Cartao, type Conta, type ContaBancaria, type Divida, type Fatura, type Importacao, type ItemMeta, type Memoria, type Objetivo,
   type Orcamento, type TipoContaBancaria, type Transacao,
 } from '../domain/types'
 import {
@@ -378,23 +378,188 @@ export function payDebtInstallment(d: Draft, dividaId: number, conta: string, to
 
 // ── metas, limites, memória, acompanhamentos ────────────────────────────
 
-export function saveGoal(d: Draft, input: { id?: number; nome: string; valorAlvoCentavos: number; prazo: ISODate; rev?: number | null }): Objetivo {
+export interface GoalInput {
+  id?: number
+  rev?: number | null
+  nome: string
+  /** Zero com `continua`: reserva sem valor-alvo. */
+  valorAlvoCentavos: number
+  prazo: ISODate
+  /** Reserva contínua: sem alvo, sem conclusão; pode ter um aporte mensal planejado. */
+  continua?: boolean
+  aporteMensalCentavos?: number
+  tipo?: string
+  itens?: ItemMeta[] | null
+}
+
+export function saveGoal(d: Draft, input: GoalInput): Objetivo {
   need(input.nome.trim(), 'Dê um nome à meta.')
-  need(Number.isSafeInteger(input.valorAlvoCentavos) && input.valorAlvoCentavos > 0, 'O valor alvo precisa ser maior que zero.')
+  const continua = input.continua === true
+  const alvo = continua ? 0 : input.valorAlvoCentavos
+  need(continua || (Number.isSafeInteger(alvo) && alvo > 0), 'O valor alvo precisa ser maior que zero.')
   need(isValidDate(input.prazo), 'O prazo não é uma data válida.')
+  const aporte = input.aporteMensalCentavos ?? 0
+  need(Number.isSafeInteger(aporte) && aporte >= 0, 'O aporte mensal não é um valor válido.')
+  const itens = input.itens === undefined ? undefined : cleanItems(input.itens)
   if (input.id) {
     const goal = d.expect<Objetivo>('objetivos', input.id, input.rev, 'Essa meta')
-    return d.put('objetivos', { ...goal, nome: input.nome.trim(), valorAlvoCentavos: input.valorAlvoCentavos, prazo: input.prazo })
+    const done = !continua && goal.valorGuardadoCentavos >= alvo
+    return d.put('objetivos', {
+      ...goal, nome: input.nome.trim(), valorAlvoCentavos: alvo, prazo: input.prazo, aporteMensalCentavos: continua ? aporte : goal.aporteMensalCentavos,
+      tipo: input.tipo ?? (continua ? 'Reserva' : goal.tipo), concluidoEm: continua ? null : done ? goal.concluidoEm ?? d.now : null,
+      ...(itens === undefined ? {} : { itens }),
+    })
   }
   return d.put('objetivos', {
-    id: 0, tipo: 'meta', nome: input.nome.trim(), valorAlvoCentavos: input.valorAlvoCentavos, valorGuardadoCentavos: 0, prazo: input.prazo,
-    prioridade: d.s.objetivos.length + 1, descricao: '', concluidoEm: null, aporteMensalCentavos: 0, rev: 0,
+    id: 0, tipo: input.tipo ?? (continua ? 'Reserva' : 'meta'), nome: input.nome.trim(), valorAlvoCentavos: alvo, valorGuardadoCentavos: 0, prazo: input.prazo,
+    prioridade: d.s.objetivos.reduce((m, o) => Math.max(m, o.prioridade), 0) + 1, descricao: '', concluidoEm: null,
+    aporteMensalCentavos: continua ? aporte : 0, itens: itens ?? null, rev: 0,
   })
+}
+
+function cleanItems(list: ItemMeta[] | null): ItemMeta[] | null {
+  const out = (list ?? []).filter((i) => i.nome.trim()).map((i) => {
+    need(Number.isSafeInteger(i.valorCentavos) && i.valorCentavos >= 0, `O valor de "${i.nome.trim()}" não é válido.`)
+    return { id: i.id || newId(), nome: i.nome.trim().slice(0, 60), valorCentavos: i.valorCentavos, feito: i.feito === true }
+  })
+  return out.length ? out : null
+}
+
+/** Marca um item da meta como feito (comprado, pago) ou desfaz. */
+export function toggleGoalItem(d: Draft, goalId: number, itemId: string, feito: boolean, expectedRev?: number | null): Objetivo {
+  const goal = d.expect<Objetivo>('objetivos', goalId, expectedRev, 'Essa meta')
+  need(goal.itens?.some((i) => i.id === itemId), 'Esse item não está mais na meta.')
+  return d.put('objetivos', { ...goal, itens: goal.itens!.map((i) => (i.id === itemId ? { ...i, feito } : i)) })
+}
+
+/** Concluir ou reabrir uma meta. Reserva contínua não se conclui. */
+export function completeGoal(d: Draft, goalId: number, done: boolean, expectedRev?: number | null): Objetivo {
+  const goal = d.expect<Objetivo>('objetivos', goalId, expectedRev, 'Essa meta')
+  need(!done || goal.valorAlvoCentavos > 0, 'Uma reserva contínua não tem conclusão.')
+  return d.put('objetivos', { ...goal, concluidoEm: done ? goal.concluidoEm ?? d.now : null })
+}
+
+/** Apaga a meta. Os aportes já feitos ficam no histórico como transferências. */
+export function deleteGoal(d: Draft, goalId: number, expectedRev?: number | null) {
+  d.expect<Objetivo>('objetivos', goalId, expectedRev, 'Essa meta')
+  d.remove('objetivos', goalId)
+}
+
+/** Troca a prioridade de duas metas (a de cima é a última a ceder quando não cabe tudo). */
+export function moveGoal(d: Draft, goalId: number, by: -1 | 1) {
+  const ordered = [...d.s.objetivos].filter((o) => o.concluidoEm == null).sort((a, b) => a.prioridade - b.prioridade || a.id - b.id)
+  const i = ordered.findIndex((o) => o.id === goalId)
+  const j = i + by
+  need(i >= 0, 'Essa meta não existe mais.')
+  if (j < 0 || j >= ordered.length) return
+  ;[ordered[i], ordered[j]] = [ordered[j], ordered[i]]
+  ordered.forEach((o, n) => { if (o.prioridade !== n + 1) d.put('objetivos', { ...o, prioridade: n + 1 }) })
 }
 
 export function saveLimit(d: Draft, categoria: string, mes: YM, limiteCentavos: number): Orcamento {
   need(Number.isSafeInteger(limiteCentavos) && limiteCentavos > 0, 'O limite precisa ser maior que zero.')
   return d.put<Orcamento>('orcamentos', { id: `${categoria}|${mes}`, categoria, mesReferencia: mes, limiteMensalCentavos: limiteCentavos, rev: 0 })
+}
+
+export function removeLimit(d: Draft, categoria: string, mes: YM) {
+  need(d.get('orcamentos', `${categoria}|${mes}`), 'Essa categoria não tem limite neste mês.')
+  d.remove('orcamentos', `${categoria}|${mes}`)
+}
+
+/** Repete no mês os limites de outro (o Android guarda um limite por mês). */
+export function repeatLimits(d: Draft, from: YM, to: YM): number {
+  const source = d.s.orcamentos.filter((o) => o.mesReferencia === from && o.limiteMensalCentavos > 0)
+  need(source.length, 'Não há limites para repetir.')
+  for (const o of source) if (!d.get('orcamentos', `${o.categoria}|${to}`)) saveLimit(d, o.categoria, to, o.limiteMensalCentavos)
+  return source.length
+}
+
+// ── assinaturas ─────────────────────────────────────────────────────────
+
+export function saveSubscription(d: Draft, input: { id?: number; rev?: number | null; nome: string; valorCentavos: number }): Assinatura {
+  need(input.nome.trim(), 'Dê um nome à assinatura.')
+  need(Number.isSafeInteger(input.valorCentavos) && input.valorCentavos > 0, 'O valor precisa ser maior que zero.')
+  if (input.id) {
+    const a = d.expect<Assinatura>('assinaturas', input.id, input.rev, 'Essa assinatura')
+    return d.put('assinaturas', { ...a, nome: input.nome.trim(), valorCentavos: input.valorCentavos })
+  }
+  return d.put<Assinatura>('assinaturas', { id: 0, nome: input.nome.trim(), valorCentavos: input.valorCentavos, ultimoUso: null, status: 'ativa', rev: 0 })
+}
+
+/** "Usei hoje": o único jeito de o app saber do uso (o iPhone não informa uso de outros apps). */
+export function markSubscriptionUsed(d: Draft, id: number, expectedRev?: number | null): Assinatura {
+  const a = d.expect<Assinatura>('assinaturas', id, expectedRev, 'Essa assinatura')
+  return d.put('assinaturas', { ...a, ultimoUso: d.now })
+}
+
+export function setSubscriptionActive(d: Draft, id: number, ativa: boolean, expectedRev?: number | null): Assinatura {
+  const a = d.expect<Assinatura>('assinaturas', id, expectedRev, 'Essa assinatura')
+  return d.put('assinaturas', { ...a, status: ativa ? 'ativa' : 'cancelada' })
+}
+
+export function deleteSubscription(d: Draft, id: number, expectedRev?: number | null) {
+  d.expect<Assinatura>('assinaturas', id, expectedRev, 'Essa assinatura')
+  d.remove('assinaturas', id)
+}
+
+// ── dívidas ─────────────────────────────────────────────────────────────
+
+export interface DebtInput {
+  id?: number
+  rev?: number | null
+  nome: string
+  /** Com parcelas: o contrato ("24x de R$ 550, já paguei 5, vence dia 10"). */
+  parcelada: boolean
+  /** Valor da parcela (parcelada) ou o saldo em aberto (sem parcelas). */
+  valorCentavos: number
+  total: number
+  pagas: number
+  proximoVencimento: ISODate | null
+  /** Juros ao mês em pontos-base (2,5% = 250). Zero quando não se sabe. */
+  taxaBasisPoints: number
+  /** Saldo devedor informado à mão numa dívida parcelada; nulo estima pelas parcelas que faltam. */
+  saldoCentavos?: number | null
+}
+
+/** Porta de `DebtEntry.build`: a dívida como aparece no contrato, com restantes e saldo derivados. */
+export function saveDebt(d: Draft, input: DebtInput): Divida {
+  need(input.nome.trim(), 'Dê um nome à dívida.')
+  need(Number.isSafeInteger(input.valorCentavos) && input.valorCentavos > 0, input.parcelada ? 'O valor da parcela precisa ser maior que zero.' : 'O saldo precisa ser maior que zero.')
+  need(Number.isSafeInteger(input.taxaBasisPoints) && input.taxaBasisPoints >= 0 && input.taxaBasisPoints <= 10_000, 'Os juros precisam ficar entre 0% e 100% ao mês.')
+  const initial = input.id ? d.expect<Divida>('dividas', input.id, input.rev, 'Essa dívida') : null
+  const base: Divida = initial ?? {
+    id: 0, nome: '', valorOriginalCentavos: 0, valorAbertoCentavos: 0, taxaJurosMensalBasisPoints: 0, parcelasRestantes: 0, valorParcelaCentavos: 0,
+    parcelasTotais: 0, proximoVencimento: null, diaVencimento: null, quitadaEm: null, ajustesVencimento: '', rev: 0,
+  }
+  if (input.parcelada) {
+    need(Number.isSafeInteger(input.total) && input.total >= 1 && input.total <= 600, 'O número de parcelas precisa ficar entre 1 e 600.')
+    need(Number.isSafeInteger(input.pagas) && input.pagas >= 0 && input.pagas < input.total, 'As parcelas pagas precisam ser menos que o total.')
+    need(input.proximoVencimento && isValidDate(input.proximoVencimento), 'Diga quando vence a próxima parcela.')
+    const restantes = Math.max(0, input.total - input.pagas)
+    const saldo = input.saldoCentavos != null && input.saldoCentavos > 0 ? input.saldoCentavos : input.valorCentavos * restantes
+    const sameDate = initial?.proximoVencimento === input.proximoVencimento
+    return d.put('dividas', {
+      ...base, nome: input.nome.trim(),
+      // Editar não reescreve o valor original: é a referência da barra de progresso.
+      valorOriginalCentavos: initial && base.valorOriginalCentavos > 0 ? base.valorOriginalCentavos : Math.max(input.valorCentavos * input.total, saldo),
+      valorAbertoCentavos: saldo, taxaJurosMensalBasisPoints: input.taxaBasisPoints, parcelasRestantes: restantes, parcelasTotais: input.total,
+      valorParcelaCentavos: input.valorCentavos, proximoVencimento: input.proximoVencimento,
+      diaVencimento: sameDate && base.diaVencimento != null ? base.diaVencimento : Number(input.proximoVencimento.slice(8, 10)),
+      quitadaEm: null,
+    })
+  }
+  return d.put('dividas', {
+    ...base, nome: input.nome.trim(),
+    valorOriginalCentavos: initial && base.valorOriginalCentavos >= input.valorCentavos ? base.valorOriginalCentavos : input.valorCentavos,
+    valorAbertoCentavos: input.valorCentavos, taxaJurosMensalBasisPoints: input.taxaBasisPoints, parcelasRestantes: 0, parcelasTotais: 0,
+    valorParcelaCentavos: 0, proximoVencimento: null, diaVencimento: null, ajustesVencimento: '', quitadaEm: null,
+  })
+}
+
+/** Apaga a dívida; as parcelas futuras saem da Agenda. Pagamentos já gravados ficam como gastos. */
+export function deleteDebt(d: Draft, id: number, expectedRev?: number | null) {
+  d.expect<Divida>('dividas', id, expectedRev, 'Essa dívida')
+  d.remove('dividas', id)
 }
 
 export function addMemory(d: Draft, texto: string, origem: string): Memoria {

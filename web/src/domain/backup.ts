@@ -7,7 +7,7 @@
 import { type ISODate, iso, isValidDate, isValidYm, parts } from './civil'
 import {
   DEFAULT_MARGIN_CENTS, emptyMeta, type Acompanhamento, type Assinatura, type Cartao, type Conta, type ContaBancaria, type Divida, type Fatura,
-  type Importacao, type Memoria, type Objetivo, type Orcamento, type RegraCategoria, type Snapshot, type TipoContaBancaria, type Transacao,
+  type Importacao, type ItemMeta, type Memoria, type Objetivo, type Orcamento, type RegraCategoria, type Snapshot, type TipoContaBancaria, type Transacao,
 } from './types'
 
 export const BACKUP_FORMAT = 'finai-backup'
@@ -187,6 +187,7 @@ export function decodeBackup(text: string, arquivo: string, now: number): Decode
   const dayOrNull = (ms: number | null) => (ms == null ? null : day(ms))
   const web = (typeof root.web === 'object' && root.web !== null ? root.web : {}) as Obj
   const linhas = (typeof web.linhas === 'object' && web.linhas !== null ? web.linhas : {}) as Record<string, Obj>
+  const metasWeb = (typeof web.metas === 'object' && web.metas !== null ? web.metas : {}) as Record<string, unknown>
   const pagamentos: Record<string, string> = {}
   if (typeof web.pagamentos === 'object' && web.pagamentos !== null) {
     for (const [k, v] of Object.entries(web.pagamentos as Obj)) if (typeof v === 'string' && v.trim()) pagamentos[k] = v
@@ -225,7 +226,8 @@ export function decodeBackup(text: string, arquivo: string, now: number): Decode
   const objetivos: Objetivo[] = list(root, 'objetivos', (r) => ({
     id: r.int('id'), tipo: r.strOr('tipo'), nome: r.str('nome'), valorAlvoCentavos: r.int('valorAlvoCentavos'),
     valorGuardadoCentavos: r.intOr('valorGuardadoCentavos', 0), prazo: day(r.int('prazo')), prioridade: r.intOr('prioridade', 0),
-    descricao: r.strOr('descricao'), concluidoEm: r.intOrNull('concluidoEm'), aporteMensalCentavos: r.intOr('aporteMensalCentavos', 0), rev: 1,
+    descricao: r.strOr('descricao'), concluidoEm: r.intOrNull('concluidoEm'), aporteMensalCentavos: r.intOr('aporteMensalCentavos', 0),
+    ...goalItemsOf(metasWeb[String(r.int('id'))]), rev: 1,
   }))
   const dividas: Divida[] = list(root, 'dividas', (r) => ({
     id: r.int('id'), nome: r.str('nome'), valorOriginalCentavos: r.intOr('valorOriginalCentavos', 0), valorAbertoCentavos: r.int('valorAbertoCentavos'),
@@ -476,6 +478,22 @@ export function encodeBackup(s: Snapshot, now: number): string {
       cartoes: s.cartoes.map(({ rev: _rev, ...rest }) => rest),
     },
     pagamentos: Object.fromEntries(s.contas.filter((c) => c.pagoCom).map((c) => [String(c.id), c.pagoCom])),
+    metas: Object.fromEntries(s.objetivos.filter((g) => g.itens?.length).map((g) => [String(g.id), { itens: g.itens }])),
   }
   return JSON.stringify(root, null, 2)
+}
+
+/** Itens de uma meta (só iOS/web, chave `web.metas`): o que não for um item válido fica de fora. */
+function goalItemsOf(raw: unknown): { itens?: ItemMeta[] } {
+  const itens = readGoalItems(raw)
+  return itens ? { itens } : {}
+}
+
+function readGoalItems(raw: unknown): ItemMeta[] | null {
+  const list = raw && typeof raw === 'object' ? (raw as { itens?: unknown }).itens : null
+  if (!Array.isArray(list)) return null
+  const itens = list.filter((i): i is ItemMeta => !!i && typeof i === 'object' && typeof (i as ItemMeta).nome === 'string'
+    && Number.isSafeInteger((i as ItemMeta).valorCentavos))
+    .map((i, n) => ({ id: typeof i.id === 'string' && i.id ? i.id : `item-${n + 1}`, nome: i.nome, valorCentavos: i.valorCentavos, feito: i.feito === true }))
+  return itens.length ? itens : null
 }
