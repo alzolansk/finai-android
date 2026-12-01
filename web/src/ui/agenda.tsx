@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { type ExtraMovement, type Movement, monthLows, paymentWindow, project } from '../domain/cashflow'
+import { type ExtraMovement, type Movement, monthLows, project } from '../domain/cashflow'
 import { engine } from '../domain/wallet'
+import { type Desejo, wishlistPlan } from '../domain/plan'
 import { type ISODate, addDays, dm, dmy, fullDate, weekday, ymAdd, ymAtDay, ymEnd, ymLong, ymOf, ymShort } from '../domain/civil'
 import { brl, brlSigned, parseMoney } from '../domain/money'
 import { agenda, movementKind, overview } from '../domain/queries'
@@ -8,7 +9,6 @@ import { newId } from '../data/store'
 import { useApp } from './context'
 import { targetOf } from './modais'
 
-interface Desejo { id: string; nome: string; valorCentavos: number }
 
 export function Agenda() {
   const app = useApp()
@@ -26,18 +26,8 @@ export function Agenda() {
   }
 
   // Cenário: cada desejo entra na primeira data em que cabe, depois dos anteriores. Só na memória.
-  const horizon = addDays(today, 183)
-  const cenario = useMemo(() => {
-    const extras: ExtraMovement[] = []
-    const linhas = desejos.map((w) => {
-      const p = project(...engine(s), today, horizon, extras)
-      const win = paymentWindow(p, w.valorCentavos, s.meta.margemCentavos)
-      const quando = win.firstWithMargin
-      if (quando) extras.push({ date: quando, cents: -w.valorCentavos, label: w.nome })
-      return { w, quando, soComMargem: !quando && win.firstViable ? win.firstViable : null, menor: win.lowestAfter }
-    })
-    return { extras, linhas }
-  }, [desejos, s, today, horizon])
+  const cenario = useMemo(() => wishlistPlan(s, today, desejos), [desejos, s, today])
+  const horizon = cenario.horizon
 
   const first = ymAtDay(mes, 1)
   const gridStart = addDays(first, -weekday(first))
@@ -118,7 +108,7 @@ export function Agenda() {
           <section className="card stack" aria-label="Posso comprar?">
             <h2 style={{ margin: 0 }}>Posso comprar?</h2>
             <p className="note" style={{ margin: 0 }}>Lista de desejos. A ordem importa: cada item usa o que sobrou depois dos anteriores. É uma simulação: nada é registrado sem você pedir.</p>
-            {cenario.linhas.map(({ w, quando, soComMargem, menor }, i) => (
+            {cenario.linhas.map(({ desejo: w, quando, soUsandoMargem: soComMargem, menor }, i) => (
               <div className="box stack" key={w.id}>
                 <div className="between wrap">
                   <strong>{i + 1}. {w.nome} · <span className="num">{brl(w.valorCentavos)}</span></strong>
