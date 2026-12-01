@@ -33,7 +33,7 @@ const TONE: Record<Verdict, 'accent' | 'warn' | 'bad'> = { Cabe: 'accent', Apert
 const monthOf = (ym: string) => ymLong(ym).replace(/ de \d{4}$/, '').toLowerCase()
 
 export default function Simular() {
-  const params = useLocalSearchParams<{ valor?: string; descricao?: string }>()
+  const params = useLocalSearchParams<{ valor?: string; descricao?: string; parcelas?: string; cartao?: string }>()
   const snapshot = useApp((s) => s.snapshot)
   const today = useToday()
   const { cartoes } = useMemo(() => accountChoices(snapshot), [snapshot])
@@ -41,8 +41,12 @@ export default function Simular() {
   const [cents, setCents] = useState(Number.isSafeInteger(initial) && initial > 0 ? initial : 0)
   const [editAmount, setEditAmount] = useState(!(initial > 0))
   const [descricao, setDescricao] = useState(params.descricao ?? '')
-  const [method, setMethod] = useState(AT_ONCE)
-  const [parcelas, setParcelas] = useState(1)
+  // Do Intelligence ("Abrir no simulador"): o cartão e as parcelas da pergunta.
+  const [method, setMethod] = useState(params.cartao && cartoes.includes(params.cartao) ? params.cartao : AT_ONCE)
+  const [parcelas, setParcelas] = useState(() => {
+    const n = Number(params.parcelas)
+    return Number.isInteger(n) && n >= 1 ? Math.min(24, n) : 1
+  })
   const [dateMode, setDateMode] = useState<(typeof DATE_MODES)[number]>('Hoje')
   const [otherDate, setOtherDate] = useState('')
   const [focused, setFocused] = useState(false)

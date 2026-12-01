@@ -206,6 +206,7 @@ const KIND_ICON: Record<InboxItem['kind'], { icon: typeof icons.warning; tone: '
   fixo: { icon: icons.scale, tone: 'iris' },
   coach: { icon: icons.sparkles, tone: 'iris' },
   fechamento: { icon: icons.plan, tone: 'iris' },
+  acompanhamento: { icon: icons.sparkles, tone: 'warning' },
 }
 
 export function InboxCard({ item, snapshot, today, principal }: { item: InboxItem; snapshot: Snapshot; today: ISODate; principal: string }) {
@@ -246,7 +247,7 @@ export function InboxCard({ item, snapshot, today, principal }: { item: InboxIte
         <View style={[styles.inboxIcon, { backgroundColor: toneSoft }]} accessible={false}><Icon name={icon} size={17} color={toneColor} /></View>
         <View style={{ flex: 1, gap: 3 }}>
           <Txt t="titleSmall">{item.title}</Txt>
-          <Txt t="support" color="textSecondary" financial={item.kind === 'fechamento' || item.kind === 'coach' || item.kind === 'limite'}>{item.body}</Txt>
+          <Txt t="support" color="textSecondary" financial={item.kind === 'fechamento' || item.kind === 'coach' || item.kind === 'limite' || item.kind === 'acompanhamento'}>{item.body}</Txt>
         </View>
         {item.valueCents > 0 && (item.kind === 'conta' || item.kind === 'entrada' || item.kind === 'fixo') ? (
           <Txt t="bodyStrong" financial color={item.kind === 'entrada' ? 'income' : 'textPrimary'}>{item.kind === 'entrada' ? '+ ' : ''}{brl(item.valueCents)}</Txt>

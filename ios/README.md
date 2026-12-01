@@ -136,3 +136,18 @@ Carteira, compromissos, orçamento, metas e os lançamentos já existentes leem 
   `valor`, `descricao`, `conta`, `parcelas` e `data`; o sim é o botão de salvar dele.
 - **Lista de desejos:** `src/state/plan.ts`, chave `desejos` no `kv` do espaço (a mesma do web).
 
+## Intelligence (Fase 9)
+
+- **O agente é o do web** (`../web/src/agent/`, `@agent/*`): intérprete local, ferramentas, propostas e
+  roteador de provedores. `src/state/intelligence.ts` liga o `Agent` ao `commit` do app (`AgentStore`)
+  com `confirmarLancamentos`: todo lançamento pelo chat chega como cartão e só grava no Confirmar.
+  A conversa fica no `kv` do espaço (fora do backup).
+- **Cartões** em `src/components/intelligence.tsx` (livre, registro, compra, metas, gastos que
+  subiram); os números vêm de `reply.card`, calculados pelo motor. As fontes abrem as telas por
+  `openTarget`.
+- **Chaves** em `src/data/ai-keys.ts`: Keychain (`expo-secure-store`, que o Expo Go já traz); no
+  navegador da prévia, o armazenamento da página. Perfil › Intelligence (`src/app/ia.tsx`) salva,
+  testa e remove. "Sei sobre você": `src/app/memoria.tsx`.
+- **Avisos de categoria** ("Avisar aos 80%"): regra em `../web/src/domain/watches.ts`, aparecem no
+  Início ("Para você saber") e em Planejar › Orçamento, com "Desligar".
+

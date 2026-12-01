@@ -83,6 +83,14 @@ export const icons = {
   invest: symbol('chart.line.uptrend.xyaxis', 'monitoring'),
   edit: symbol('pencil', 'edit'),
   scale: symbol('checkmark.circle', 'check_circle'),
+  bag: symbol('bag', 'shopping_bag'),
+  target: symbol('target', 'track_changes'),
+  trend: symbol('chart.line.uptrend.xyaxis', 'trending_up'),
+  gear: symbol('gearshape', 'settings'),
+  memory: symbol('person.text.rectangle', 'badge'),
+  arrowUp: symbol('arrow.up', 'arrow_upward'),
+  key: symbol('key', 'key'),
+  trash: symbol('trash', 'delete'),
 }
 
 export function Panel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {

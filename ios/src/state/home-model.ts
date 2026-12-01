@@ -10,6 +10,7 @@ import {
 } from '@domain/home'
 import type { Snapshot } from '@domain/types'
 import type { CardInvoice } from '@domain/wallet'
+import { metWatches } from '@domain/watches'
 
 import { homeGoals, type GoalCard } from './goals-model'
 
@@ -31,6 +32,7 @@ export function computeHome(s: Snapshot, today: ISODate, free: FreeToSpend | nul
   const avisos = avisosOf(s)
   const items = inboxItems(s, today, {
     free, limits: monthLimits(s, today), coach: homeCoach(s.transacoes, today, dismissedIds(avisos)), closing: monthClosing(s, today),
+    watches: metWatches(s, today),
   })
   const inbox = visibleInbox(items, avisos, today)
   // A fatura que interessa no Início: a fechada a pagar, senão a aberta (com compra ou não).

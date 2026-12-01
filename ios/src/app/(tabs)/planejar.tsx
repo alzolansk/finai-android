@@ -2,9 +2,11 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 
-import { dmy, ymAdd, ymAtDay, ymLong, ymOf, type ISODate, type YM } from '@domain/civil'
+import { dmy, isValidDate, ymAdd, ymAtDay, ymLong, ymOf, type ISODate, type YM } from '@domain/civil'
 import { brl, count } from '@domain/money'
 import { flowCalendar, flowProjection, incomeCommitment } from '@domain/plan'
+import { categorySpent, WATCH_ACTIVE, WATCH_CATEGORY } from '@domain/watches'
+import { setWatchState } from '@data/commands'
 
 import { Divider, EmptyState, IconButton, icons, MoneyRow, Panel, SectionHeader, TextAction, Txt } from '@/components/base'
 import { TabScreen } from '@/components/chrome'
@@ -13,7 +15,10 @@ import {
   BudgetHeader, BudgetRow, CapacityPanel, ConflictCard, DebtPanel, GoalPanel, InstallmentRow, PrepayCard, Rows, SubscriptionRow,
 } from '@/components/goals'
 import { CommitmentPanel, DayDetail, MonthCalendar, StepProjection } from '@/components/plan'
+import { Notice } from '@/components/form'
+import { useWrite } from '@/components/wallet'
 import { dateMark, monthYear, movementRow } from '@/format'
+import { useApp } from '@/state/app'
 import { useFinance, type Finance } from '@/state/finance'
 import { keepConflict, moveDeadline, moveGoalUp, reopenGoal, repeatPreviousLimits, toggleItem, useBudget, useGoals } from '@/state/goals'
 
@@ -21,26 +26,28 @@ const SECTIONS = ['Fluxo', 'Orçamento', 'Metas'] as const
 type Section = (typeof SECTIONS)[number]
 
 export default function Planejar() {
-  const { secao } = useLocalSearchParams<{ secao?: Section }>()
+  const { secao, dia } = useLocalSearchParams<{ secao?: Section; dia?: string }>()
   const requested = SECTIONS.find((name) => name === secao) ?? 'Fluxo'
-  return <Planning key={requested} initial={requested} />
+  // Um dia pedido (a fonte "Ver 12/03" do Intelligence) abre o Fluxo naquele dia.
+  const day = isValidDate(dia) ? dia : null
+  return <Planning key={`${requested}:${day ?? ''}`} initial={requested} day={day} />
 }
 
-function Planning({ initial }: { initial: Section }) {
+function Planning({ initial, day }: { initial: Section; day: ISODate | null }) {
   const [section, setSection] = useState(initial)
   const f = useFinance()
   return (
     <TabScreen title="Planejar" actions={<IconButton label="Simular uma compra" icon={icons.calculator} onPress={() => router.push('/simular')} />}>
       <Choices label="Seção do planejamento" options={SECTIONS} selected={section} onChange={setSection} segmented />
-      {section === 'Fluxo' ? <Flow finance={f} /> : section === 'Orçamento' ? <Budget /> : <Goals />}
+      {section === 'Fluxo' ? <Flow finance={f} day={day} /> : section === 'Orçamento' ? <Budget /> : <Goals />}
     </TabScreen>
   )
 }
 
-function Flow({ finance }: { finance: Finance }) {
+function Flow({ finance, day: asked }: { finance: Finance; day: ISODate | null }) {
   const { snapshot: s, today } = finance
-  const [month, setMonth] = useState<YM>(ymOf(today))
-  const [selected, setSelected] = useState<ISODate>(today)
+  const [month, setMonth] = useState<YM>(ymOf(asked ?? today))
+  const [selected, setSelected] = useState<ISODate>(asked ?? today)
   const projection = useMemo(() => flowProjection(s, today), [s, today])
   const cal = useMemo(() => flowCalendar(s, today, month), [s, today, month])
   const commitment = useMemo(() => incomeCommitment(s, month, today), [s, month, today])
@@ -86,6 +93,7 @@ function Budget() {
         {b.categories.length ? <Rows>{b.categories.map((cat) => <BudgetRow key={cat.categoria} cat={cat} />)}</Rows>
           : <EmptyState text="Nenhum gasto neste mês" detail="Os gastos lançados aparecem aqui por categoria, com o limite de cada uma." />}
       </View>
+      <CategoryWatches today={today} />
       <View>
         <SectionHeader title="Assinaturas" action="Nova" onAction={() => router.push('/assinatura')} />
         {lines.length ? (
@@ -100,6 +108,39 @@ function Budget() {
         ) : <EmptyState text="Nenhuma assinatura cadastrada" detail="Cadastre as que você paga para ver o custo no ano." action="Cadastrar" onAction={() => router.push('/assinatura')} />}
       </View>
     </>
+  )
+}
+
+/** Os avisos de categoria pedidos no Intelligence ("Avisar aos 80%"), com o que já saiu no mês. */
+function CategoryWatches({ today }: { today: ISODate }) {
+  const s = useApp((st) => st.snapshot)
+  const { busy, error, write } = useWrite()
+  const list = s.acompanhamentos.filter((a) => a.tipo === WATCH_CATEGORY && a.estado === WATCH_ACTIVE)
+  if (!list.length) return null
+  return (
+    <View>
+      <SectionHeader title="Avisos de categoria" />
+      <Rows>
+        {list.map((a) => {
+          const spent = categorySpent(s, a.alvo, today)
+          return (
+            <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Txt t="bodyStrong">{a.alvo}</Txt>
+                <Txt t="small" color={spent > a.valorCentavos ? 'warning' : 'textSecondary'} financial>
+                  Avisa acima de {brl(a.valorCentavos)} no mês · {brl(spent)} até hoje
+                </Txt>
+              </View>
+              <TextAction label="Desligar" onPress={() => {
+                if (!busy) void write({ tipo: 'desligar_aviso', resumo: `Aviso de ${a.alvo} desligado`, run: (d) => setWatchState(d, a.id, 'cancelado') }, () => undefined)
+              }} />
+            </View>
+          )
+        })}
+      </Rows>
+      {error ? <Notice text={error} /> : null}
+      <Txt t="small" color="textMuted" style={{ marginTop: 6 }}>Criados no Intelligence. Quando passa, o aviso aparece no Início, em “Para você saber”.</Txt>
+    </View>
   )
 }
 

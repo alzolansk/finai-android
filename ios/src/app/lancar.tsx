@@ -60,7 +60,7 @@ interface Initial {
   account: string
 }
 
-type Params = { editar?: string; duplicar?: string; mes?: string; conta?: string; valor?: string; descricao?: string; parcelas?: string; data?: string; modo?: string }
+type Params = { editar?: string; duplicar?: string; mes?: string; conta?: string; valor?: string; descricao?: string; parcelas?: string; data?: string; modo?: string; categoria?: string; tipo?: string }
 
 function initialFrom(s: Snapshot, today: ISODate, p: Params): Initial {
   const { contas, cartoes } = accountChoices(s)
@@ -93,19 +93,24 @@ function initialFrom(s: Snapshot, today: ISODate, p: Params): Initial {
   }
 }
 
-/** A compra que veio do simulador ("Fiz a compra: lançar"): valor, descrição, cartão, parcelas e dia. */
+/**
+ * A compra que veio do simulador ("Fiz a compra: lançar") ou o registro do Intelligence aberto em
+ * "Editar": valor, descrição, categoria, conta ou cartão, parcelas, dia e se é entrada.
+ */
 function presetFrom(s: Snapshot, today: ISODate, base: Initial, p: Params): Initial {
   const cents = Number(p.valor)
   if (!Number.isSafeInteger(cents) || cents <= 0) return base
   const descricao = p.descricao?.trim() ?? ''
   const parcelas = Number(p.parcelas)
+  const entrada = p.tipo === 'Receita'
+  const categoria = p.categoria && CATEGORIAS.includes(p.categoria) ? p.categoria : null
   return {
     ...base, categoriaKnown: true,
     fields: {
-      ...base.fields, cents, descricao,
-      categoria: (descricao ? suggestCategory(s, descricao)?.categoria : null) ?? PURCHASE_CATEGORY,
+      ...base.fields, cents, descricao, kind: entrada ? 'Entrada' : base.fields.kind,
+      categoria: categoria ?? (descricao ? suggestCategory(s, descricao)?.categoria : null) ?? PURCHASE_CATEGORY,
       parcelas: Number.isInteger(parcelas) && parcelas >= 1 ? Math.min(MAX_PARCELS, parcelas) : 1,
-      data: isValidDate(p.data) && p.data >= today ? p.data : today,
+      data: isValidDate(p.data) ? p.data : today,
     },
   }
 }

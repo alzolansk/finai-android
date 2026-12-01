@@ -60,6 +60,8 @@ function Gate() {
           <Stack.Screen name="guardar" options={sheetOptions} />
           <Stack.Screen name="divida" options={sheetOptions} />
           <Stack.Screen name="pagar-parcela" options={sheetOptions} />
+          <Stack.Screen name="ia" options={sheetOptions} />
+          <Stack.Screen name="memoria" options={sheetOptions} />
         </Stack>
       ) : (
         <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', padding: 20 }}>

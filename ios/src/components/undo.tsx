@@ -28,7 +28,8 @@ export function UndoBar({ inner = false }: { inner?: boolean }) {
     return () => clearTimeout(timer)
   }, [last, dismiss])
 
-  if (!last) return null
+  // O que o Intelligence gravou tem o Desfazer na própria resposta, ao lado do composer.
+  if (!last || last.origem === 'agente') return null
   return (
     <Animated.View key={last.id} pointerEvents="box-none"
       entering={reducedMotion ? FadeIn.duration(160) : FadeInUp.duration(220)} exiting={FadeOut.duration(160)}

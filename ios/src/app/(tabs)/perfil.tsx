@@ -1,5 +1,6 @@
 import Constants from 'expo-constants'
 import { router } from 'expo-router'
+import { useEffect, useState } from 'react'
 import { StyleSheet, Switch, View } from 'react-native'
 
 import { brl } from '@domain/money'
@@ -8,6 +9,7 @@ import { Divider, Icon, icons, Panel, SectionHeader, Txt } from '@/components/ba
 import { TabScreen } from '@/components/chrome'
 import { DataSettings } from '@/components/data-settings'
 import { MotionPressable } from '@/components/motion'
+import { loadKeys, onKeysChange } from '@/data/ai-keys'
 import { useApp } from '@/state/app'
 import { useTheme, type ThemePref } from '@/theme/theme'
 
@@ -20,6 +22,13 @@ const THEMES: { pref: ThemePref; label: string }[] = [
 export default function Perfil() {
   const { colors, pref, setPref, hideOnOpen, setHideOnOpen } = useTheme()
   const margin = useApp((state) => state.snapshot.meta.margemCentavos)
+  const memories = useApp((state) => state.snapshot.memoria.length)
+  const [providers, setProviders] = useState(0)
+  useEffect(() => {
+    const read = () => void loadKeys().then((k) => setProviders(Object.keys(k).length))
+    read()
+    return onKeysChange(read)
+  }, [])
   return (
     <TabScreen title="Perfil">
       <View>
@@ -35,6 +44,25 @@ export default function Perfil() {
             <Txt style={{ flex: 1 }}>Margem de segurança</Txt>
             <Txt t="support" color="textSecondary" financial style={{ flexShrink: 1 }}>{brl(margin)}</Txt>
           </View>
+        </Panel>
+      </View>
+
+      <View>
+        <SectionHeader title="Intelligence" />
+        <Panel style={{ paddingVertical: 4 }}>
+          <MotionPressable accessibilityRole="button" onPress={() => router.push('/ia')} style={styles.row}>
+            <Icon name={icons.key} color={colors.iris} />
+            <Txt style={{ flex: 1 }}>Provedores de IA</Txt>
+            <Txt t="support" color="textSecondary">{providers === 0 ? 'Só no iPhone' : `${providers} com chave`}</Txt>
+            <Icon name={icons.chevron} color={colors.textSecondary} size={14} />
+          </MotionPressable>
+          <Divider />
+          <MotionPressable accessibilityRole="button" onPress={() => router.push('/memoria')} style={styles.row}>
+            <Icon name={icons.memory} color={colors.iris} />
+            <Txt style={{ flex: 1 }}>Sei sobre você</Txt>
+            <Txt t="support" color="textSecondary">{memories}</Txt>
+            <Icon name={icons.chevron} color={colors.textSecondary} size={14} />
+          </MotionPressable>
         </Panel>
       </View>
 
