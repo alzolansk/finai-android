@@ -162,6 +162,11 @@ Apple ID grátis. Sem EAS.
   no Keychain (`ios/src/data/ai-keys.ts`), roteador com 50 s por provedor (`routedProvider`).
   Conferido: 224 testes web, 67 iOS, `expo export` iOS e o roteiro no navegador sem chave (390 px,
   claro e escuro). **Não validado:** nada no iPhone (teclado, ditado, Keychain), nenhuma chave real.
+- **Barra de abas nativa no iPhone (01/12, D8 do `planning-ios.md`):** `NativeTabs` do Expo Router
+  (vidro, lente e refração do iOS 26) com Início, Transações, Planejar e Intelligence; o círculo de
+  Lançar/Simular é a aba `role="search"` (`(tabs)/acao.tsx` volta para a aba de origem e abre a folha).
+  Perfil saiu da barra: botão no topo do Início, página `app/perfil.tsx`. Web e Android seguem com a
+  barra desenhada, agora com 4 abas. **Não validado:** a barra nativa no iPhone (nem no Expo Go).
 
 ## Regras que continuam valendo
 

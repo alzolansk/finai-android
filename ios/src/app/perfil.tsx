@@ -6,7 +6,7 @@ import { StyleSheet, Switch, View } from 'react-native'
 import { brl } from '@domain/money'
 
 import { Divider, Icon, icons, Panel, SectionHeader, Txt } from '@/components/base'
-import { TabScreen } from '@/components/chrome'
+import { InnerScreen } from '@/components/chrome'
 import { DataSettings } from '@/components/data-settings'
 import { MotionPressable } from '@/components/motion'
 import { loadKeys, onKeysChange } from '@/data/ai-keys'
@@ -30,7 +30,7 @@ export default function Perfil() {
     return onKeysChange(read)
   }, [])
   return (
-    <TabScreen title="Perfil">
+    <InnerScreen title="Perfil">
       <View>
         <SectionHeader title="Dinheiro" />
         <Panel style={{ paddingVertical: 4 }}>
@@ -95,7 +95,7 @@ export default function Perfil() {
 
       <DataSettings />
       <Txt t="small" color="textSecondary">FinAI para iPhone · versão {Constants.expoConfig?.version ?? '—'}</Txt>
-    </TabScreen>
+    </InnerScreen>
   )
 }
 

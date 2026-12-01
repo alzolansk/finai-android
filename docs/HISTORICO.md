@@ -7,6 +7,21 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS, barra de abas nativa (01/12/2026).**
+- **Por quê:** no iPhone, a barra desenhada mostrava "Intelligen…" e a lente não tinha a refração
+  das referências do usuário (a lente de vidro do iOS 26, que amplia e refrata ao arrastar). Essa
+  lente só existe na `UITabBar` do sistema; desenhá-la em Skia não reproduz o vidro nem segue os
+  Ajustes de acessibilidade. Troca para `NativeTabs` (`expo-router/native-tabs`) só no iOS.
+- **4 abas + círculo** (escolha do usuário): com 5 abas mais o círculo, cada aba nativa fica com uns
+  50 pt e o iOS corta os rótulos. Perfil virou página (`app/perfil.tsx`) aberta pelo botão do topo
+  do Início.
+- **O círculo é uma aba:** a barra nativa não aceita um botão solto ao lado. A aba `role="search"` é
+  posta pelo iOS 26.1+ numa superfície própria; ao ser escolhida, `(tabs)/acao.tsx` volta para a aba
+  de origem (`state/tabs.ts`) e abre Lançar ou Simular. O toque longo para "Escrever ou ditar" não
+  existe na barra nativa; a pílula do topo do Lançar continua.
+- **Validado:** `tsc`, lint, `expo export --platform ios` e, no navegador, a barra desenhada com 4 abas
+  e o Perfil pelo topo. **Não validado:** a barra nativa no iPhone, no Expo Go e no `.ipa`.
+
 **FinAI iOS, Fase 9: Intelligence (01/12/2026).**
 O que entrou está em `planning-ios.md` › Fase 9 › Implementação. Decisões e causas:
 - **Por que o agente ficou atrás de uma interface (`AgentStore`):** `agent.ts` importava o `Store`

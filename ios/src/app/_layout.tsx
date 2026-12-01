@@ -42,6 +42,7 @@ function Gate() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="carteira" />
+          <Stack.Screen name="perfil" />
           <Stack.Screen name="conta" />
           <Stack.Screen name="cartao" />
           <Stack.Screen name="lancar" options={sheetOptions} />

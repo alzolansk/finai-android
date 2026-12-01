@@ -22,7 +22,7 @@ seção 4 diz o que fazemos no lugar.
 | 6 · Lançar e Transações | implementada (30/11); conferida no Node e no navegador, falta no iPhone (P3: fluidez e teclado) |
 | 7 · Planejar › Fluxo e simulador | implementada (01/12); conferida no Node e no navegador, falta no iPhone |
 | 8 · Planejar › Orçamento e Metas | implementada (01/12); conferida no Node e no navegador, falta no iPhone |
-| 9 · Intelligence | implementada (01/12); conferida no Node e no navegador sem chave de IA. Falta no iPhone, com teclado e ditado, e com uma chave real |
+| 9 · Intelligence | implementada (01/12); conferida no Node e no navegador sem chave de IA. Falta no iPhone, com teclado e ditado, e com uma chave real. Barra nativa do iOS (D8) a conferir no iPhone |
 | 10 – 14 | não começadas; decisões do design respondidas (seção 5) |
 
 ## 1. Decisões (não reabra sem pedir)
@@ -163,7 +163,8 @@ web/src/data/             comandos (as únicas funções que mudam dados) e o Dr
 | "Livre para gastar até sex, 4 de dezembro" (o dia do salário) | O livre vai **até a véspera** da renda (regra). O título usa a véspera ou diz "até o salário". |
 | Desfazer por 4 s | 8 s, como já está na Fase 2 (4 s é pouco para ler o aviso e tocar). |
 | Sem Caixa, sem conciliação, sem lista de desejos, sem recorrência no "Novo lançamento" | Ficam: avisos e "para confirmar" em "Para você saber" (D3); "Conferir saldo" na página da conta; lista de desejos no simulador; "Repetir" no "Novo lançamento" (o formulário do "+" continua inteiro). |
-| Barra de abas: o design desenha a própria barra de vidro com o botão contextual | A revisão da Fase 3 usa `expo-glass-effect` na lente e ampliação dos ícones e rótulos durante o gesto, com Lançar e Simular ao lado. O vidro desfocado ou sólido continua disponível como fallback. Comparar no iPhone e trocar para a barra nativa se for necessária para reproduzir a interação. |
+| Barra de abas: o design desenha a própria barra de vidro com o botão contextual | **No iPhone, a barra nativa do iOS 26** (`NativeTabs`, decisão D8 de 01/12): o vidro, a lente que amplia ao arrastar e a refração são do sistema. O círculo de Lançar/Simular é a aba `role="search"`, que o iOS põe numa superfície própria. No navegador e no Android continua a barra desenhada da Fase 3. |
+| Cinco abas com Perfil | **Quatro abas** (Início, Transações, Planejar, Intelligence) e o círculo; Perfil abre pelo botão redondo no topo do Início (D8). |
 
 ## 5. Decisões sobre o design (respondidas em 29/11)
 
@@ -189,6 +190,11 @@ web/src/data/             comandos (as únicas funções que mudam dados) e o Dr
   o que não pode ser gasto. O saldo do vale aparece à parte na Carteira, a recarga entra todo mês
   na própria conta e o gasto pago com ele não mexe no livre. Se preferir o vale dentro do livre,
   a troca é uma linha (`outsideFree` em `web/src/domain/wallet.ts`).
+
+- **D8 · Barra de abas nativa no iPhone, com 4 abas e o círculo (01/12).** Pedido depois de ver a
+  barra desenhada com "Intelligen…" cortado e sem a refração das referências. Com 5 abas mais o
+  círculo, cada aba nativa fica com uns 50 pt e o iOS corta os rótulos; com 4 cabe inteiro, como nas
+  referências. Perfil virou o botão redondo do topo do Início (o padrão da App Store e da Música).
 
 ## 6. O que precisa de arquitetura dedicada
 

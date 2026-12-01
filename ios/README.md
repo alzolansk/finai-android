@@ -151,3 +151,11 @@ Carteira, compromissos, orçamento, metas e os lançamentos já existentes leem 
 - **Avisos de categoria** ("Avisar aos 80%"): regra em `../web/src/domain/watches.ts`, aparecem no
   Início ("Para você saber") e em Planejar › Orçamento, com "Desligar".
 
+## Barra de abas (D8)
+
+- **iPhone:** `NativeTabs` em `src/app/(tabs)/_layout.tsx`, a barra do sistema com o Liquid Glass do
+  iOS 26. O círculo de Lançar/Simular é a aba `acao` (`role="search"`), que volta para a aba de
+  origem e abre a folha. As telas reservam o espaço da barra elas mesmas (`disableAutomaticContentInsets`).
+- **Navegador e Android:** a barra desenhada (`src/components/navigation.tsx`). As abas e a ação de
+  cada uma ficam em `src/state/tabs.ts`, iguais nos dois.
+

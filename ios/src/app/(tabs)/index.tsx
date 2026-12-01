@@ -45,6 +45,7 @@ export default function Inicio() {
         <IconButton label={valuesHidden ? 'Mostrar valores' : 'Ocultar valores'}
           icon={valuesHidden ? icons.eyeOff : icons.eye} onPress={toggleValues} />
         <IconButton label="Abrir carteira" icon={icons.wallet} onPress={() => router.push('/carteira')} />
+        <IconButton label="Abrir perfil" icon={icons.profile} onPress={() => router.push('/perfil')} />
       </>
     }>
       {f.free && home.balances ? (
