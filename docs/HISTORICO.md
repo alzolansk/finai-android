@@ -7,6 +7,31 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS, revisão do Lançar (01/12/2026).**
+O que entrou está em `planning-ios.md` › Fase 6 › Revisão do Lançar. Decisões e causas:
+- **Por quê:** a folha da Fase 6 era uma lista de blocos (categorias em chips, parcelas com mais e
+  menos e atalhos) e não parecia o formulário do Android. Agora segue o `TransactionEntryScreen`:
+  faixa de categorias, valor no centro, teclado embaixo, pílulas com painel.
+- **Barra de parcelas por velocidade:** pedido do usuário. Abaixo de 650 px/s o arrasto anda de uma
+  em uma; acima, vai para a quantidade comum mais perto (3, 6, 10, 12, 18, 24); ao soltar acima de
+  900 px/s segue até a próxima delas no sentido do gesto. A força do arremesso foi reduzida depois do
+  teste: com a projeção de 0,16 s um arremesso leve no 4× ia parar no 18×; ficou 0,035 s.
+- **O `onChange` da barra é estável (`useCallback`):** o gesto é montado num `useMemo`; trocar o
+  gesto a cada render (o pai renderiza a cada passo) cancelaria o arrasto no meio.
+- **Uma regra para os dois jeitos de lançar:** `src/state/entry.ts` monta a gravação dos campos;
+  formulário e frase gravam pela mesma função, e "Ajustar" só copia os campos.
+- **Categoria da frase sem pista é Outros**, não a que estava marcada no formulário (o primeiro teste
+  mostrou "Saúde" num tênis por herdar o formulário).
+- **Navegador:** `TextInput` multilinha dentro do `GlassSurface` ficava por baixo do desfoque (no CSS,
+  o fundo absoluto pinta por cima do irmão sem posição); o campo ganhou `position: 'relative'`.
+  O Metro do navegador nesta máquina não recarregou as edições; foi preciso reiniciar com `--clear`.
+- **Validado:** iOS 63 testes (10 novos em `src/components/__tests__/entry.test.ts`: barra de parcelas,
+  bolha, frase em gasto, cartão 6× gravado em 6 parcelas, entrada, transferência com destino, conta
+  futura e sem valor), `tsc`, lint, `expo export --platform ios`. No navegador (390 px, demonstração,
+  claro e escuro): formulário, categoria, arrasto rápido parando no 6× com as faturas, painel da data,
+  a bolha parada, com texto e pensando, o cartão do resultado e o Ajustar levando tudo ao formulário.
+  **Não validado:** nada no iPhone (vidro nativo da bolha, toques, fluidez do arrasto, ditado).
+
 **FinAI iOS, Fase 7 · Planejar › Fluxo e simulador (01/12/2026, `main`).**
 O que entrou está em `planning-ios.md` › Fase 7 › Implementação. Decisões e causas:
 - **Comprometimento da renda, regra nova.** Numerador: faturas, contas a pagar, gastos fixos e

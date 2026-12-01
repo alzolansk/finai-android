@@ -132,6 +132,15 @@ Apple ID grátis. Sem EAS.
   "+" preenchido; o sim é o salvar. Conferido: 179 testes web, 53 iOS, as telas no navegador (390 px,
   claro e escuro). **Não validado:** nada no iPhone.
 
+- **Revisão do Lançar (01/12, antes da Fase 8):** a folha do "+" segue o formulário do Android
+  (faixa de categorias com ícone, valor no centro, teclado e salvar fixos embaixo, pílulas com painel)
+  e a barra de parcelas de 1 a 24 anda de uma em uma devagar e pula entre 3, 6, 10, 12, 18 e 24
+  rápido. "Escrever ou ditar" (pílula do topo ou toque longo no "+") abre a tela da bolha: o texto
+  dentro dela, a bolha pensando e o cartão "Entendi assim" com Salvar e Ajustar. Vidro nativo do
+  `expo-glass-effect` no iOS 26; SVG sem ele. A frase ainda passa pelo intérprete local; a Fase 9
+  liga a IA no mesmo ponto. Campos e gravação em `ios/src/state/entry.ts`, compartilhados pelos dois
+  jeitos. Conferido: 63 testes iOS e o roteiro no navegador. **Não validado:** nada no iPhone.
+
 ## Regras que continuam valendo
 
 Decisões do usuário e do projeto. Não reabra sem pedir.

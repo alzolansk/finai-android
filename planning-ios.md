@@ -427,6 +427,28 @@ Implementação (30/11):
   nova no Expo Go); editar o valor ou o número de parcelas de uma compra parcelada (exclua e lance
   de novo, ou Duplicar); P3 no iPhone (ordem e transições comparadas com o Android).
 
+Revisão do Lançar (01/12, antes da Fase 8), pedida por estar diferente do Android:
+- **Formulário** (`ios/src/app/lancar.tsx`, peças em `src/components/entry.tsx`, campos e gravação em
+  `src/state/entry.ts`): tipo no topo com o indicador que desliza; valor grande no centro; teclado de
+  valor e salvar fixos embaixo (o `Sheet` ganhou `header` e `footer`); faixa horizontal de categorias
+  com ícone, as usadas por último primeiro; "Pix ou débito · Cartão"; **barra de parcelas** de 1 (à
+  vista) a 24 (`parcel-scale.ts`): devagar anda de uma em uma, rápido pula entre 3, 6, 10, 12, 18 e
+  24, e um arremesso segue até a próxima delas, com toque leve a cada passo; pílulas (data, conta ou
+  cartão, para, descrição, repetir, já saiu / vou pagar, vale para) que abrem um painel pequeno.
+  Sai a lista de blocos de categoria e os atalhos de parcelas.
+- **Escrever ou ditar** (`src/components/entry-playground.tsx`, bolha em `bubble.tsx` e `blob.ts`): a
+  pílula do topo (ou o toque longo no "+") abre a tela da bolha; o texto aparece dentro dela enquanto
+  a pessoa digita ou dita pelo microfone do teclado; ao enviar, a bolha pensa (deforma mais rápido,
+  arco azul na borda) e encolhe para o cartão "Entendi assim" com o efeito no livre. Salvar grava pelo
+  mesmo caminho do formulário; Ajustar leva os campos para o formulário. Com Liquid Glass (iOS 26), o
+  corpo da bolha é vidro nativo do `expo-glass-effect` (três gotas num `GlassContainer` que se fundem);
+  sem ele, a bolha é desenhada em SVG. Quem entende a frase ainda é o intérprete local
+  (`parseEntryPhrase`, sem rede); a Fase 9 liga os provedores no mesmo ponto. Regras novas da frase:
+  "todo mês" repete, data futura fora do cartão vira conta a pagar ou a receber, na transferência a
+  segunda conta citada é o destino, e categoria não reconhecida fica Outros.
+- **Não validado:** nada no iPhone. A bolha de vidro nativo, a fluidez do arrasto das parcelas e os
+  toques só valem lá; no navegador só aparece a bolha em SVG.
+
 ### Fase 7 · Planejar › Fluxo e simulador — G
 
 - Fluxo: calendário do mês com pontos de entrada e saída, saldo previsto no fim do dia tocado e o
