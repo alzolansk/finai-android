@@ -128,3 +128,11 @@ Carteira, compromissos, orçamento, metas e os lançamentos já existentes leem 
 - **Intérprete de frase:** `../web/src/agent/interpret.ts`, importado como `@agent/interpret` (só ele:
   o resto de `web/src/agent` fala com provedores de IA e não entra no app ainda).
 
+## Planejar › Fluxo e simulador (Fase 7)
+
+- **Regras** em `../web/src/domain/plan.ts`: calendário, projeção em degraus, comprometimento da
+  renda (aviso acima de 60%), simulador e lista de desejos. Peças em `src/components/plan.tsx`.
+- **Simulador (`src/app/simular.tsx`):** nada grava. "Fiz a compra: lançar" abre `lancar.tsx` com
+  `valor`, `descricao`, `conta`, `parcelas` e `data`; o sim é o botão de salvar dele.
+- **Lista de desejos:** `src/state/plan.ts`, chave `desejos` no `kv` do espaço (a mesma do web).
+

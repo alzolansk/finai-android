@@ -7,6 +7,31 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS, Fase 7 · Planejar › Fluxo e simulador (01/12/2026, `main`).**
+O que entrou está em `planning-ios.md` › Fase 7 › Implementação. Decisões e causas:
+- **Comprometimento da renda, regra nova.** Numerador: faturas, contas a pagar, gastos fixos e
+  parcelas de dívidas do mês. Denominador: as entradas que se repetem (renda principal, receitas
+  fixas, a receber fixo); receita extra não entra. Aporte em meta fica fora (é escolha, como a
+  regra "recomendação não desconta do livre"). Sem renda no mês, não mostra porcentagem.
+- **À vista não vira compromisso.** A primeira versão somava a compra no PIX como "fatura" e dava
+  140% no mês; compromisso é o que se repete ou parcela, então o simulador só mostra o
+  comprometimento para compra no cartão.
+- **Parcelas pelos vencimentos do cartão, não "um mês depois".** O Android simula a primeira
+  parcela no vencimento da próxima fatura e as seguintes de mês em mês; aqui cada parcela usa
+  `resolveInvoice`, a mesma função de `addCardPurchase`. O teste grava a compra e compara: os
+  meses batem até o centavo, menos o último, onde as parcelas além do horizonte pesam no último dia
+  (comportamento do Android mantido de propósito: não somem da conta).
+- **"Fiz a compra" abre o formulário em vez de gravar direto:** dá para trocar a categoria e conferir
+  o efeito no livre, e o sim continua sendo um botão com o valor escrito. Sem categoria sugerida
+  pelo nome, a compra vem como Compras (a mesma do simulador do Android).
+- **Validado:** web 179 testes (18 novos em `tests/plan.test.ts`), iOS 53 (simular não grava; lançar
+  e reabrir o SQLite dá os números simulados; lista de desejos sobrevive a reabrir; os seis backups
+  do Android), `tsc`, lint e `expo export --platform ios`. No navegador (390 px, demonstração, claro e
+  escuro): calendário, dia tocado, projeção, comprometimento de 53% em dezembro; simulação no cartão
+  em 10× ("Cabe", livre não muda, compromissos de janeiro de 75% para 83%); à vista de R$ 4.500
+  ("Não cabe", faltariam R$ 528, primeira data 05/12); guardar na lista de desejos; "Fiz a compra"
+  abrindo o "+" preenchido. **Não validado:** nada no iPhone.
+
 **FinAI iOS, Fase 6 · Lançar e Transações (30/11/2026, `main`).**
 O que entrou está em `planning-ios.md` › Fase 6 › Implementação. Decisões e causas:
 - **Duplicar abre o formulário preenchido** em vez de gravar uma cópia: dá para ajustar o valor e

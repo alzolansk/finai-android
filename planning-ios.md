@@ -20,7 +20,8 @@ seção 4 diz o que fazemos no lugar.
 | 4 · Contas e cartões (Carteira) | implementada (30/11); conferida no Node e no navegador, falta no iPhone. D7 aguarda sua confirmação |
 | 5 · Início | implementada (30/11); conferida no Node e no navegador, falta no iPhone. O cenário golden da visão do ano precisa ser regerado no PC (Gradle) |
 | 6 · Lançar e Transações | implementada (30/11); conferida no Node e no navegador, falta no iPhone (P3: fluidez e teclado) |
-| 7 – 14 | não começadas; decisões do design respondidas (seção 5) |
+| 7 · Planejar › Fluxo e simulador | implementada (01/12); conferida no Node e no navegador, falta no iPhone |
+| 8 – 14 | não começadas; decisões do design respondidas (seção 5) |
 
 ## 1. Decisões (não reabra sem pedir)
 
@@ -437,6 +438,33 @@ Implementação (30/11):
   lançar" com o sim. A estimativa do dia a dia aparece ao lado do veredito, sem mudá-lo.
 **Pronto quando:** os cenários de virada de mês, renda atrasada e fatura paga aparecem iguais aos
 do Android, e uma compra simulada só grava depois do sim.
+
+Implementação (01/12):
+- **Motor** (`web/src/domain/plan.ts`, compartilhado): `flowCalendar` (o mês da Agenda com o saldo
+  ao fim de cada dia), `flowProjection` (de hoje ao fim do mês seguinte, dia mais apertado e o que
+  leva até ele), `incomeCommitment` (regra nova: faturas, contas a pagar, gastos fixos e parcelas de
+  dívidas contra a renda que se repete no mês; aviso acima de 60%; gasto do dia a dia e aporte não
+  entram), `simulatePurchase` (porta do `PurchaseSimulatorV2`: menor saldo de cada mês com e sem a
+  compra até 6 meses à frente, Cabe/Apertado/Não cabe com a folga de R$ 300, parcelas além do
+  horizonte no último dia, estimativa do dia a dia ao lado sem mudar o veredito), `purchaseSchedule`
+  (as parcelas nos vencimentos de `resolveInvoice`, a mesma regra de `addCardPurchase`: simular e
+  gravar dão os mesmos números) e `wishlistPlan` (a lista de desejos que estava na Agenda do web,
+  que agora usa a do motor). Teste: `web/tests/plan.test.ts` e `ios/src/data/__tests__/plan.test.ts`.
+- **Fluxo** (`(tabs)/planejar.tsx`, peças em `src/components/plan.tsx`): calendário com pontos de
+  entrada, saída e em aberto, o dia mais apertado marcado, ‹ › e voltar para hoje; o dia tocado com
+  o saldo ao fim dele e o que vence nele (lançamento abre o detalhe); projeção em degraus com a
+  linha da margem; comprometimento do mês mostrado; movimentos do mês. Sai a prévia de exemplo.
+- **Simulador** (`simular.tsx`, "Posso comprar?"): valor, descrição, à vista (PIX ou débito) ou
+  cartão de 1 a 24 parcelas, hoje ou outro dia; veredito com a frase, estimativa do dia a dia à
+  parte, primeira data que cabe mantendo a margem (com "Simular em…"), parcelas com a primeira e a
+  última, o livre antes e depois, comprometimento no mês em que a parcela mais pesa (só no cartão),
+  gráfico e tabela dos meses. "Fiz a compra: lançar" abre o formulário do "+" preenchido (valor,
+  descrição, cartão, parcelas, dia; categoria sugerida ou Compras): o sim é o salvar de lá.
+  Lista de desejos embaixo (guardar, ordem, simular, remover), na chave `desejos` do espaço, como no
+  web (fora do backup).
+- **Fica para depois:** desconto à vista e juros do parcelado (o Android tem; o plano não pediu);
+  tocar no gráfico da projeção para ver um dia; os cenários de virada de mês, renda atrasada e
+  fatura paga conferidos só pelo motor (o golden), não lado a lado com a tela do Android.
 
 ### Fase 8 · Planejar › Orçamento e Metas — M
 

@@ -5,7 +5,7 @@ O que construir e por quê está em `planning.md` (fases 0–7) e `planning-v2.m
 O histórico detalhado de cada entrega (causas de bugs, decisões, o que foi e não foi validado)
 está em `docs/HISTORICO.md`: consulte a seção do assunto antes de mexer numa área, não leia inteiro.
 
-## Estado atual (30/11/2026)
+## Estado atual (01/12/2026)
 
 App de finanças pessoais, **uso pessoal** (não vai para a Play Store; `RELEASE.md` e `play-store/`
 são só referência). Kotlin + Compose, Room **v22** (`FINAI_DB_VERSION`), `minSdk` 26, `targetSdk` 34.
@@ -123,6 +123,14 @@ Apple ID grátis. Sem EAS.
   categoria aprendendo a regra e excluir com o efeito no livre. Motor em `web/src/domain/transactions.ts`;
   comandos `recategorize`, `learnCategory`, `addEntry` com `recorrenteAte`. Conferido: 161 testes web,
   45 iOS, o roteiro inteiro no navegador. **Não validado:** nada no iPhone.
+- **Fase 7, Planejar › Fluxo e simulador (01/12):** motor em `web/src/domain/plan.ts` (compartilhado):
+  calendário do mês com o saldo ao fim do dia, projeção em degraus até o fim do mês seguinte com a
+  margem e o dia mais apertado, **comprometimento da renda** (regra nova: faturas, contas, gastos fixos
+  e parcelas de dívidas contra a renda que se repete; aviso acima de 60%), simulador (porta do
+  `PurchaseSimulatorV2`; parcelas pelos vencimentos de `resolveInvoice`, então simular e gravar dão os
+  mesmos números) e lista de desejos (o web passou a usar a do motor). "Fiz a compra: lançar" abre o
+  "+" preenchido; o sim é o salvar. Conferido: 179 testes web, 53 iOS, as telas no navegador (390 px,
+  claro e escuro). **Não validado:** nada no iPhone.
 
 ## Regras que continuam valendo
 
