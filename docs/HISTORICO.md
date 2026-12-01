@@ -7,6 +7,23 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS, a bolha virou gota de água em Skia (01/12/2026).**
+- **Por quê:** o usuário achou a bolha pouco "de vidro": queria uma gota que distorce o que está
+  embaixo e entorta as letras enquanto muda de forma. O `GlassView` nativo só desfoca o fundo e não
+  deforma o texto de dentro, então a bolha passou a ser um shader de refração no Skia
+  (`@shopify/react-native-skia` 2.14.0, a versão do SDK 58, que já vem no Expo Go).
+- **Shader de pintura, não filtro de imagem:** a primeira versão usou `RuntimeShader` como filtro sobre
+  o grupo; no navegador o Skia não implementa esse filtro ("Not implemented on React Native Web").
+  Agora a cena (grade, manchas e o texto como imagem desenhada fora da tela) é lida dentro do próprio
+  shader, que funciona nos dois.
+- **Dosagem:** a primeira refração separava demais as cores (arco-íris) e ampliava o texto até cortar
+  na borda; ficou ampliação de 1/0,86, dobra na borda de 0,30 do raio e separação de cor de 0,4%.
+- **`expo install` bloqueado pela rede desta máquina** (consulta um serviço da Expo); instalado pelo
+  npm com a versão exata de `bundledNativeModules.json`.
+- **Validado:** 63 testes iOS, `tsc`, lint, `expo export --platform ios`; no navegador (390 px, claro e
+  escuro) a gota parada, com texto distorcido, pensando com o arco azul e no resultado.
+  **Não validado:** nada no iPhone (desempenho do shader no aparelho, nitidez do texto).
+
 **FinAI iOS, revisão do Lançar (01/12/2026).**
 O que entrou está em `planning-ios.md` › Fase 6 › Revisão do Lançar. Decisões e causas:
 - **Por quê:** a folha da Fase 6 era uma lista de blocos (categorias em chips, parcelas com mais e

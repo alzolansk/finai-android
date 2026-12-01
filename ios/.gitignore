@@ -44,3 +44,6 @@ example
 
 # bundle gerado por npm run export:ios
 dist-ios/
+
+# CanvasKit do Skia para o navegador (copiado pelo npm run web)
+public/canvaskit.wasm

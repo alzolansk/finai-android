@@ -21,7 +21,7 @@ npm run tunnel
 Leia o QR com a câmera do iPhone. Cada arquivo salvo recarrega o app na hora. Na mesma rede
 Wi-Fi, `npm start` também serve (mais rápido que o túnel; se o iPhone não achar o PC, use o túnel).
 
-Conferir as telas no navegador do Windows: `npm run web` (porta 8081). Serve para layout e
+Conferir as telas no navegador do Windows: `npm run web` (porta 8081). O `npm run web` copia antes o `canvaskit.wasm` do Skia para `public/` (fora do git), que a bolha do "Escrever ou ditar" usa no navegador. Serve para layout e
 textos; o que é nativo (Face ID, notificação, SQLite) só vale no iPhone.
 
 ## Gerar e instalar o app de verdade (.ipa)

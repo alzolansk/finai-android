@@ -440,14 +440,17 @@ Revisão do Lançar (01/12, antes da Fase 8), pedida por estar diferente do Andr
   pílula do topo (ou o toque longo no "+") abre a tela da bolha; o texto aparece dentro dela enquanto
   a pessoa digita ou dita pelo microfone do teclado; ao enviar, a bolha pensa (deforma mais rápido,
   arco azul na borda) e encolhe para o cartão "Entendi assim" com o efeito no livre. Salvar grava pelo
-  mesmo caminho do formulário; Ajustar leva os campos para o formulário. Com Liquid Glass (iOS 26), o
-  corpo da bolha é vidro nativo do `expo-glass-effect` (três gotas num `GlassContainer` que se fundem);
-  sem ele, a bolha é desenhada em SVG. Quem entende a frase ainda é o intérprete local
+  mesmo caminho do formulário; Ajustar leva os campos para o formulário. A bolha é uma gota de água em
+  Skia (`liquid-drop.tsx`, `@shopify/react-native-skia`, que vem no Expo Go): um shader de refração lê
+  por uma lente a cena de baixo (texto do pedido, grade de pontos e manchas de cor), então as letras
+  entortam enquanto o contorno muda num ritmo assimétrico. O vidro nativo do iOS não serve aqui: ele
+  só desfoca o que está atrás e não distorce o texto. No navegador a gota espera o CanvasKit
+  (`npm run web` copia o `canvaskit.wasm` para `public/`) e, enquanto isso, aparece a bolha em SVG. Quem entende a frase ainda é o intérprete local
   (`parseEntryPhrase`, sem rede); a Fase 9 liga os provedores no mesmo ponto. Regras novas da frase:
   "todo mês" repete, data futura fora do cartão vira conta a pagar ou a receber, na transferência a
   segunda conta citada é o destino, e categoria não reconhecida fica Outros.
-- **Não validado:** nada no iPhone. A bolha de vidro nativo, a fluidez do arrasto das parcelas e os
-  toques só valem lá; no navegador só aparece a bolha em SVG.
+- **Não validado:** nada no iPhone. A gota em Skia (desempenho do shader, nitidez do texto), a fluidez
+  do arrasto das parcelas e os toques só valem lá.
 
 ### Fase 7 · Planejar › Fluxo e simulador — G
 
