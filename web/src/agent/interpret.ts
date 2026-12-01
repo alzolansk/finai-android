@@ -161,7 +161,7 @@ export function parseEntryPhrase(text: string, vocab: Vocabulary, today: ISODate
   rest = rest.replace(MONEY, (m) => (/\d/.test(m) ? ' ' : m))
   rest = rest.replace(/\b(gastei|paguei|comprei|lancar?|lance|registr[ae]r?|anot[ae]r?|recebi|ganhei|transferi|adicion[ae]r?|coloca|coloque|bota|bote|um gasto|uma despesa|uma receita|uma compra|um lancamento|por favor|pra mim|para mim|agora|foi|foram)\b/g, ' ')
   rest = rest.replace(/\b(hoje|ontem|anteontem|amanha|dia\s+\d{1,2}|\d{1,2}\/\d{1,2}(\/\d{2,4})?)\b/g, ' ')
-  rest = rest.replace(/\b(no|na|em|com|via|pelo|pela|de)?\s*(pix|debito|dinheiro|boleto|cartao de credito|cartao|credito|parcelad[oa])\b/g, ' ')
+  rest = rest.replace(/\b(no|na|em|com|via|pelo|pela|de)?\s*(meu\s+|minha\s+)?(pix|debito|dinheiro|boleto|cartao de credito|cartao|credito|parcelad[oa])\b/g, ' ')
   for (const n of [conta, cartao]) if (n) rest = rest.replace(new RegExp(`\\b(no|na|do|da|pelo|pela|com o|com a|conta)?\\s*${fold(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`), ' ')
   rest = rest.replace(/\s+/g, ' ').trim()
   for (let prev = ''; prev !== rest;) {
@@ -200,6 +200,12 @@ export function interpretLocal(message: string, ctx: ScreenContext, vocab: Vocab
   const lembrar = /^(?:lembre|lembra|guarde|anote|memorize|lembre-se)(?:\s+se)?\s+(?:de\s+)?que\s+(.+)$/.exec(f)
   if (lembrar) return { tool: 'lembrar', args: { texto: message.replace(/^[^q]*que\s+/i, '').trim() } }
 
+  // "Avisar aos 80% de Alimentação", "avise quando Lazer passar de 400": o aviso de categoria.
+  const porcento = /\b(\d{1,3})\s*%/.exec(f)
+  if (/\bavis[aeo]r?\b/.test(f) && categoria && (porcento || /\blimite\b|\bpassar\s+de\b|\bchegar\s+(a|em)\b/.test(f))) {
+    return { tool: 'avisar_categoria', args: { categoria, porcento: porcento ? Number(porcento[1]) : null, valorCentavos: porcento ? null : values[0] ?? null } }
+  }
+
   if (/\b(me\s+)?avis[ae]r?\b.*\bquando\b/.test(f) || /\bacompanh[ae]r?\b/.test(f)) {
     return { tool: 'acompanhar', args: { objetivo: /\bcompr/.test(f) ? 'comprar' : 'guardar', valorCentavos: values[0] ?? null, descricao: message.trim() } }
   }
@@ -227,7 +233,7 @@ export function interpretLocal(message: string, ctx: ScreenContext, vocab: Vocab
 
   if (values.length && /\b(posso|consigo|da (pra|para)|quando|e se|se eu|vale a pena|cabe)\b/.test(f) && /\b(compr|pag|gast|troc|adquir|cabe)/.test(f)) {
     const p = parseEntryPhrase(message.replace(/\b(posso|consigo|quando|e se eu|se eu|vale a pena|da pra|da para|dá pra|dá para|comprar|pagar|gastar|com|um|uma)\b/gi, ' '), vocab, today)
-    return { tool: 'quando_posso_comprar', args: { valorCentavos: values[0], descricao: p.descricao || 'Compra' } }
+    return { tool: 'quando_posso_comprar', args: { valorCentavos: values[0], descricao: p.descricao || 'Compra', parcelas: p.parcelas > 1 ? p.parcelas : null, cartao: p.cartao } }
   }
 
   const escreve = /\b(gastei|paguei|comprei|lanc[ae]r?|lance|registr[ae]r?|anot[ae]r?|recebi|ganhei|transferi|adicion[ae]r?)\b/.test(f)
@@ -238,6 +244,11 @@ export function interpretLocal(message: string, ctx: ScreenContext, vocab: Vocab
     }
     return { tool: 'lancar', args: { tipo: p.tipo, valorCentavos: p.valorCentavos, descricao: p.descricao, categoria: p.categoria, conta: p.conta, data: p.data } }
   }
+
+  if (/\b(aument\w*|subi\w*|cresce\w*|gastando mais|mais (do que|que) (o mes|no mes))\b/.test(f) && /\b(gast\w*|despesas?|categorias?|mes)\b/.test(f) && !values.length) {
+    return { tool: 'gastos_que_subiram', args: {} }
+  }
+  if (/\b(metas?|objetivos?)\b/.test(f) && !values.length && !categoria) return { tool: 'metas', args: {} }
 
   const sobreFatura = /\bfatura\b/.test(f) || (ctx.faturaId != null && /\b(dessa|desta|daquela|nessa|nesta|dela|nela)\b/.test(f))
   if (categoria && (/\b(quanto|qual|quais|total|soma|gast|foi|deu|saiu)\b/.test(f) || sobreFatura)) {

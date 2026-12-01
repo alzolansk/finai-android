@@ -4,21 +4,25 @@
  * mesmos comandos das telas (`data/commands.ts`), numa ação atômica e idempotente.
  * O modelo de linguagem, quando há um, só escolhe a ferramenta: nenhum número vem dele.
  */
-import { type ISODate, type YM, addDays, dm, dmy, isValidDate, ymAtDay, ymOf } from '../domain/civil'
+import { type ISODate, type YM, MONTHS_PT, addDays, dayOf, dm, dmy, isValidDate, ymAtDay, ymOf } from '../domain/civil'
 import { incomeNoun, paymentWindow, project, variableProvision, type Movement as _M_ } from '../domain/cashflow'
-import { engine } from '../domain/wallet'
 import {
   addCardPurchase, addEntry, addMemory, addWatch, contribute, deleteEntry, editEntry,
 } from '../data/commands'
-import type { Store } from '../data/store'
+import { clone, runAction, type ActionSpec, type Committed } from '../data/draft'
+import { goalsStatus, type GoalSeal } from '../domain/goals'
+import { limitsOf } from '../domain/budget'
 import { classify } from '../domain/importer/analyze'
-import { brl, count } from '../domain/money'
+import { brl, brl0, count } from '../domain/money'
+import { simulatePurchase, type Verdict } from '../domain/plan'
 import {
   accountsOf, byCategory, cardsOf, consumption, fold, invoiceView, matchCategory, movementKind, nextInvoiceDue, overview,
   savingsCapacity, upcoming,
 } from '../domain/queries'
 import { isRecurringSeries, occurrenceFor, type EditScope } from '../domain/series'
-import { CATEGORIAS, TIPO, type Snapshot, type Transacao } from '../domain/types'
+import { CATEGORIAS, TIPO, type Acao, type Snapshot, type Transacao } from '../domain/types'
+import { engine, resolveInvoice } from '../domain/wallet'
+import { CATEGORY_WATCH_PERCENT, WATCH_CATEGORY, categorySpent, categoryWatch, increasePercent, spendingIncrease } from '../domain/watches'
 import type { ScreenContext } from './interpret'
 
 export type Target =
@@ -45,6 +49,86 @@ export interface Proposal {
   estado: 'pendente' | 'aplicada' | 'cancelada' | 'invalida'
 }
 
+/**
+ * O que o agente precisa de um armazenamento. O IndexedDB do web (`data/store.ts`) e o SQLite do
+ * iPhone (`ios/src/data/store.ts`) cumprem o mesmo contrato.
+ */
+export interface AgentStore {
+  readonly snapshot: Snapshot
+  commit<R>(spec: ActionSpec<R>, now?: number): Promise<Committed<R>>
+  undo(acaoId: string, now?: number): Promise<Acao>
+  kvGet<T>(key: string): Promise<T | undefined>
+  kvSet(key: string, value: unknown): Promise<void>
+}
+
+/**
+ * A resposta em cartão (design Liquid Glass do iPhone). Todo número aqui vem do motor, calculado
+ * no aparelho; o texto da resposta continua completo para quem não desenha cartões (o web) e para
+ * o leitor de tela.
+ */
+export type Card =
+  | {
+    kind: 'livre'
+    freeCents: number
+    /** Véspera da próxima renda. */
+    windowEnd: ISODate
+    nextIncome: ISODate
+    incomeNoun: string
+    perDayCents: number
+    days: number
+    accountCents: number
+    lowest: { date: ISODate; cents: number }
+    marginCents: number
+    shortfall: { date: ISODate; cents: number; causa: string | null } | null
+    /** O que sai até o dia mais apertado (até 3). */
+    saidas: { label: string; date: ISODate; cents: number }[]
+    /** A estimativa do dia a dia por dia, fora do número (nula sem histórico). */
+    estimateDayCents: number | null
+  }
+  | {
+    kind: 'registro'
+    tipo: 'Gasto' | 'Receita'
+    valorCentavos: number
+    descricao: string
+    categoria: string
+    /** Conta ou cartão de onde sai. */
+    conta: string
+    noCartao: boolean
+    parcelas: number
+    data: ISODate
+    /** O efeito antes de gravar: fatura que recebe a compra e o livre antes e depois. */
+    efeito: string
+  }
+  | {
+    kind: 'compra'
+    verdict: Verdict
+    valorCentavos: number
+    parcelas: number
+    parcelaCentavos: number
+    cartao: string | null
+    descricao: string
+    /** Menor saldo de cada mês, sem e com a compra. */
+    meses: { month: YM; withoutCents: number; withCents: number }[]
+    firstDue: ISODate | null
+    firstViable: ISODate | null
+    estimateNote: string | null
+  }
+  | {
+    kind: 'metas'
+    metas: { id: number; nome: string; progress: number; seal: GoalSeal; tone: 'good' | 'warn' | 'info'; linha: string }[]
+  }
+  | {
+    kind: 'subiram'
+    month: YM
+    previous: YM
+    day: number
+    /** Começo de mês: o mês que acabou, inteiro, contra o anterior. */
+    fechado: boolean
+    linhas: { categoria: string; beforeCents: number; nowCents: number; diffCents: number; percent: number | null }[]
+    /** O aviso oferecido para a categoria que mais subiu. */
+    aviso: { categoria: string; limiteCentavos: number | null; avisoCentavos: number | null; ativo: boolean } | null
+  }
+
 export interface Reply {
   text: string
   /** A chamada feita, para transparência: "gasto_categoria(categoria=Transporte, fatura=3)". */
@@ -56,10 +140,11 @@ export interface Reply {
   /** Ação gravada por esta resposta: é o que o botão Desfazer reverte. */
   acaoId?: string
   nota?: string
+  card?: Card
 }
 
 export interface Env {
-  store: Store
+  store: AgentStore
   today: ISODate
   ctx: ScreenContext
   /** Identidade desta mensagem do usuário: reenvio não grava duas vezes. */
@@ -67,9 +152,14 @@ export interface Env {
   now: number
   /** Ações gravadas pelo agente nesta conversa, da mais nova para a mais antiga. */
   acoesDaConversa: string[]
+  /**
+   * Lançamento pedido no chat vira proposta com Confirmar, Editar e Cancelar (o cartão de
+   * registro do iPhone). Desligado, o pedido explícito grava direto e oferece Desfazer (o web).
+   */
+  confirmarLancamentos?: boolean
 }
 
-export const WRITE_TOOLS = ['lancar', 'comprar_cartao', 'guardar_meta', 'editar_lancamento', 'excluir_lancamento', 'acompanhar', 'lembrar', 'desfazer']
+export const WRITE_TOOLS = ['lancar', 'comprar_cartao', 'guardar_meta', 'editar_lancamento', 'excluir_lancamento', 'acompanhar', 'avisar_categoria', 'lembrar', 'desfazer']
 
 /** Descrição das ferramentas para o modelo de linguagem (só nomes e argumentos; nenhum dado financeiro). */
 export const TOOL_SPECS = [
@@ -77,14 +167,17 @@ export const TOOL_SPECS = [
   { nome: 'saldo', args: '{}', uso: 'saldo em conta hoje, por conta' },
   { nome: 'gasto_categoria', args: '{"categoria": texto|null, "naFatura": bool, "de": "AAAA-MM-DD"|null, "ate": "AAAA-MM-DD"|null}', uso: 'quanto foi gasto numa categoria, num período ou na fatura em contexto' },
   { nome: 'compromissos', args: '{"dias": número}', uso: 'contas, faturas e parcelas que vencem nos próximos dias' },
-  { nome: 'quando_posso_comprar', args: '{"valorCentavos": inteiro, "descricao": texto}', uso: 'simular uma compra e achar a primeira data viável (não grava nada)' },
+  { nome: 'quando_posso_comprar', args: '{"valorCentavos": inteiro, "descricao": texto, "parcelas": inteiro|null, "cartao": texto|null}', uso: 'simular uma compra, à vista ou parcelada, e achar a primeira data viável (não grava nada)' },
   { nome: 'quanto_posso_guardar', args: '{}', uso: 'capacidade de aporte agora e por mês' },
+  { nome: 'metas', args: '{}', uso: 'como estão as metas e objetivos: progresso, ritmo e o que cada uma pede por mês' },
+  { nome: 'gastos_que_subiram', args: '{}', uso: 'quais categorias de gasto aumentaram neste mês contra o mês anterior' },
   { nome: 'lancar', args: '{"tipo": "Gasto"|"Receita"|"Transferencia", "valorCentavos": inteiro, "descricao": texto, "categoria": texto|null, "conta": texto|null, "data": "AAAA-MM-DD"|null}', uso: 'registrar um gasto, receita ou transferência que o usuário disse que aconteceu' },
   { nome: 'comprar_cartao', args: '{"valorCentavos": inteiro, "descricao": texto, "categoria": texto|null, "cartao": texto|null, "parcelas": inteiro, "data": "AAAA-MM-DD"|null}', uso: 'registrar compra no cartão de crédito, à vista ou parcelada' },
   { nome: 'guardar_meta', args: '{"meta": texto|null, "valorCentavos": inteiro, "conta": texto|null}', uso: 'guardar dinheiro numa meta' },
   { nome: 'editar_lancamento', args: '{"busca": texto, "valorCentavos": inteiro|null, "categoria": texto|null, "data": "AAAA-MM-DD"|null}', uso: 'corrigir valor, categoria ou data de um lançamento' },
   { nome: 'excluir_lancamento', args: '{"busca": texto}', uso: 'excluir um lançamento' },
   { nome: 'acompanhar', args: '{"objetivo": "guardar"|"comprar", "valorCentavos": inteiro, "descricao": texto}', uso: 'avisar quando uma condição for verdadeira' },
+  { nome: 'avisar_categoria', args: '{"categoria": texto, "porcento": inteiro|null, "valorCentavos": inteiro|null}', uso: 'avisar quando o gasto do mês numa categoria passar de uma parte do limite (padrão 80%) ou de um valor' },
   { nome: 'lembrar', args: '{"texto": texto}', uso: 'guardar uma preferência que o usuário pediu para lembrar' },
   { nome: 'desfazer', args: '{}', uso: 'desfazer a última ação feita pelo agente' },
   { nome: 'ajuda', args: '{}', uso: 'quando nada acima serve' },
@@ -140,6 +233,43 @@ function freeDelta(before: Snapshot, after: Snapshot, today: ISODate): string {
   return `O livre foi de ${brl(a.freeCents)} para ${brl(b.freeCents)}.`
 }
 
+/** O snapshot depois de uma ação, sem gravar: para mostrar o efeito antes do sim. */
+function dryRun<R>(s: Snapshot, run: ActionSpec<R>['run'], now: number): Snapshot {
+  const copy = clone(s)
+  runAction(copy, { id: 'previa', tipo: 'previa', origem: 'agente', resumo: '', run }, now)
+  return copy
+}
+
+function freeEffect(before: Snapshot, after: Snapshot, today: ISODate): string {
+  const a = overview(before, today).free, b = overview(after, today).free
+  if (!a || !b) return 'Sem uma próxima renda cadastrada, o livre não é calculado.'
+  if (a.freeCents === b.freeCents) return `O livre até ${dm(b.windowEnd)} não muda (${brl(b.freeCents)}).`
+  return b.freeCents < a.freeCents ? `O livre cai de ${brl(a.freeCents)} para ${brl(b.freeCents)}.` : `O livre sobe de ${brl(a.freeCents)} para ${brl(b.freeCents)}.`
+}
+
+function freeCard(s: Snapshot, today: ISODate): Card | undefined {
+  const f = overview(s, today).free
+  if (!f) return undefined
+  const provision = variableProvision(...engine(s), today)
+  return {
+    kind: 'livre', freeCents: f.freeCents, windowEnd: f.windowEnd, nextIncome: f.nextIncome.date, incomeNoun: incomeNoun(f.nextIncome),
+    perDayCents: f.perDayCents, days: f.days, accountCents: f.accountCents, lowest: { date: f.lowest.date, cents: f.lowest.cents },
+    marginCents: f.marginCents, shortfall: f.shortfall ? { date: f.shortfall.date, cents: f.shortfall.cents, causa: f.shortfall.causa ?? null } : null,
+    saidas: f.movements.filter((m) => m.date <= f.lowest.date && m.cents < 0).slice(0, 3).map((m) => ({ label: m.descricao, date: m.date, cents: m.cents })),
+    estimateDayCents: provision ? Math.round(provision.monthlyAverageCents / 30) : null,
+  }
+}
+
+/** Primeiro vencimento de uma compra no cartão: a regra do formulário (fechamento), senão a fatura conhecida. */
+function cardFirstDue(s: Snapshot, cartao: string, data: ISODate): { due: ISODate; byClosing: boolean } | null {
+  const r = resolveInvoice(s, cartao, data, 0)
+  if (r) return { due: r.vencimento, byClosing: true }
+  const due = nextInvoiceDue(s, cartao, data)
+  return due ? { due, byClosing: false } : null
+}
+
+const SEAL_ORDER: Record<GoalSeal, number> = { 'Não cabe': 0, 'Sem aporte recente': 1, 'Abaixo do ritmo': 2, 'Em dia': 3, 'Contínua': 4, 'Concluída': 5 }
+
 /** Lançamentos que combinam com a busca, do mais recente para o mais antigo (até 90 dias atrás e 60 à frente). */
 function findEntries(s: Snapshot, busca: string, today: ISODate): Transacao[] {
   const q = fold(busca).trim()
@@ -153,6 +283,32 @@ function findEntries(s: Snapshot, busca: string, today: ISODate): Transacao[] {
     if (!q || hay.includes(q) || q.split(' ').filter((w) => w.length > 2).every((w) => hay.includes(w))) out.push(shown)
   }
   return out.sort((a, b) => (a.data > b.data ? -1 : a.data < b.data ? 1 : b.id - a.id))
+}
+
+/** "Posso comprar X em N parcelas?": a mesma simulação do "Posso comprar?" (`simulatePurchase`). */
+function simulateCard(s: Snapshot, today: ISODate, valor: number, nome: string, parcelas: number, cartaoDito: string): Reply {
+  const cards = cardsOf(s)
+  const cartao = (cartaoDito && pickName(cartaoDito, cards)) || cards[0] || null
+  const sim = simulatePurchase(s, today, { valorCentavos: valor, data: today, cartao, parcelas: cartao ? parcelas : 1 }, nome)
+  const n = sim.schedule.payments.length
+  const first = sim.schedule.payments[0]
+  const onde = cartao
+    ? `Uma compra de ${brl(valor)} em ${n}x no ${cartao} começa na fatura que vence em ${dmy(first.date)}${sim.schedule.certa ? '' : ' (data estimada: informe o fechamento do cartão na Carteira)'}.`
+    : `Sem cartão cadastrado, simulei ${nome.toLowerCase() === 'compra' ? 'a compra' : nome} de ${brl(valor)} à vista, hoje.`
+  const escolha = cartao && !cartaoDito && cards.length > 1 ? ` Usei o ${cartao}; no simulador dá para trocar o cartão.` : ''
+  const viavel = sim.verdict === 'Não cabe' && sim.firstViable ? ` A partir de ${dmy(sim.firstViable)} ela cabe mantendo a margem.` : ''
+  const parcelaCentavos = first?.cents ?? valor
+  return {
+    tool: call('quando_posso_comprar', { valor: brl(valor), parcelas: n, cartao }),
+    nota: `Origem: Agenda, com cada parcela no vencimento da fatura · período: até ${dm(sim.horizonEnd)} · simulação: nada foi registrado.`,
+    sources: [{ label: 'Abrir no simulador', target: { kind: 'tela', tela: `simular:${valor}:${n}:${cartao ?? ''}` } }],
+    card: {
+      kind: 'compra', verdict: sim.verdict, valorCentavos: valor, parcelas: n, parcelaCentavos, cartao, descricao: nome,
+      meses: sim.months.map((m) => ({ month: m.month, withoutCents: m.withoutCents, withCents: m.withCents })),
+      firstDue: cartao ? first.date : null, firstViable: sim.firstViable, estimateNote: sim.estimate?.note ?? null,
+    },
+    text: `${sim.verdict}. ${onde} ${sim.sentence}${viavel}${escolha}${sim.estimate?.note ? `\n\nEstimativa do dia a dia, à parte: ${sim.estimate.note}` : ''}`,
+  }
 }
 
 // ── execução ────────────────────────────────────────────────────────────
@@ -185,6 +341,7 @@ async function dispatch(tool: string, raw: Record<string, unknown>, env: Env): P
         tool: 'livre()', sources,
         text: `${head}\n\nEm conta hoje: ${brl(f.accountCents)}. Até o dia mais apertado (${dm(f.lowest.date)}) ${until.length ? `acontecem ${count(until.length, 'movimento', 'movimentos')} e o saldo previsto chega a ${brl(f.lowest.cents)}` : `nada está previsto e o saldo fica em ${brl(f.lowest.cents)}`}. A margem de segurança de ${brl(f.marginCents)} já está descontada.`,
         nota: `Origem: Agenda, sem a estimativa do dia a dia · período: ${dm(today)} a ${dm(f.windowEnd)} · escopo: todas as contas.`,
+        card: freeCard(s, today),
       }
     }
 
@@ -273,6 +430,9 @@ async function dispatch(tool: string, raw: Record<string, unknown>, env: Env): P
     case 'quando_posso_comprar': {
       const valor = cents(raw.valorCentavos)!
       const nome = text(raw.descricao) || 'Compra'
+      const parcelasDitas = typeof raw.parcelas === 'number' && Number.isInteger(raw.parcelas) && raw.parcelas > 1 ? Math.min(24, raw.parcelas) : 1
+      const cartaoDito = text(raw.cartao)
+      if (parcelasDitas > 1 || cartaoDito) return simulateCard(s, today, valor, nome, parcelasDitas, cartaoDito)
       const end = addDays(today, 183)
       const margin = s.meta.margemCentavos
       const p = project(...engine(s), today, end)
@@ -307,7 +467,7 @@ async function dispatch(tool: string, raw: Record<string, unknown>, env: Env): P
 
     case 'lancar': {
       const valor = cents(raw.valorCentavos)!
-      const tipo = raw.tipo === 'Receita' || raw.tipo === 'Transferencia' ? raw.tipo : 'Gasto'
+      const tipo = raw.tipo === 'Receita' ? 'Receita' : raw.tipo === 'Transferencia' ? 'Transferencia' : 'Gasto'
       const contas = accountsOf(s)
       const descricao = text(raw.descricao)
       if (!descricao) throw new ArgError('Com o que foi? Diga, por exemplo, "gastei 35,90 na farmácia".')
@@ -316,6 +476,20 @@ async function dispatch(tool: string, raw: Record<string, unknown>, env: Env): P
       if (tipo === 'Transferencia') throw new ArgError('Transferência entre contas eu ainda não registro pelo chat: use o "+ Lançar".')
       const categoria = tipo === 'Receita' ? 'Renda' : (text(raw.categoria) && matchCategory(text(raw.categoria), CATEGORIAS)) || (classify(descricao).source === 'regra' ? classify(descricao).categoria : 'Outros')
       const data = date(raw.data) ?? today
+      if (env.confirmarLancamentos) {
+        const args = { tipo: tipo as 'Gasto' | 'Receita', valorCentavos: valor, descricao, categoria, conta, data }
+        const after = dryRun(s, (d) => addEntry(d, { ...args, origem: 'agente' }), env.now)
+        const efeito = `${tipo === 'Receita' ? 'Entra na' : 'Sai da'} conta ${conta} ${data === today ? 'hoje' : `em ${dmy(data)}`}. ${freeEffect(s, after, today)}`
+        const proposal: Proposal = {
+          id: env.turnId, tool: 'lancar', args, estado: 'pendente', alvos: [], variantes: [],
+          resumo: `${tipo === 'Receita' ? 'Receita' : 'Gasto'} de ${brl(valor)} em "${descricao}" (${categoria}), ${data === today ? 'hoje' : `em ${dmy(data)}`}, na conta ${conta}`,
+        }
+        return {
+          tool: call('lancar', { tipo, valor: brl(valor), descricao, categoria, conta, data }), proposal, sources: [],
+          card: { kind: 'registro', tipo, valorCentavos: valor, descricao, categoria, conta, noCartao: false, parcelas: 1, data, efeito },
+          text: `Vou registrar ${tipo === 'Receita' ? 'esta entrada' : 'esta saída'}: ${proposal.resumo}. ${freeEffect(s, after, today)} Confirma?`,
+        }
+      }
       const before = s
       const done = await store.commit({
         id: env.turnId, tipo: 'lancar', origem: 'agente', resumo: `${tipo === 'Receita' ? 'Receita' : 'Gasto'} de ${brl(valor)} · ${descricao}`,
@@ -349,21 +523,30 @@ async function dispatch(tool: string, raw: Record<string, unknown>, env: Env): P
           ],
         }
       }
-      const due = date(raw.primeiroVencimento) ?? nextInvoiceDue(s, cartao, data)
-      if (!due) return { tool: null, sources: [], text: `Não sei quando vence a fatura do cartão ${cartao}. Importe uma fatura dele em Arquivos ou lance a compra pelo "+ Lançar" informando o vencimento.` }
+      // O mesmo caminho do formulário: a fatura sai do fechamento do cartão; sem ele, da fatura conhecida.
+      const dito = date(raw.primeiroVencimento)
+      const found = dito ? { due: dito, byClosing: false } : cardFirstDue(s, cartao, data)
+      if (!found) return { tool: null, sources: [], text: `Não sei quando vence a fatura do cartão ${cartao}. Informe o fechamento e o vencimento dele na Carteira, ou lance a compra pelo "+" informando o vencimento.` }
+      const due = found.due
       const categoria = (text(raw.categoria) && matchCategory(text(raw.categoria), CATEGORIAS)) || (classify(descricao).source === 'regra' ? classify(descricao).categoria : 'Outros')
       const base = Math.trunc(valor / parcelas)
       const fatura = s.faturas.find((f) => f.referencia.trim().toLowerCase() === cartao.trim().toLowerCase() && f.vencimento === due)
       const conta = fatura ? s.contas.find((c) => c.id === fatura.contaId) : null
+      const args = { valorCentavos: valor, descricao, categoria, cartao, parcelas, data, primeiroVencimento: found.byClosing ? null : due }
       const proposal: Proposal = {
-        id: env.turnId, tool: 'comprar_cartao', estado: 'pendente', variantes: [],
-        args: { valorCentavos: valor, descricao, categoria, cartao, parcelas, data, primeiroVencimento: due },
+        id: env.turnId, tool: 'comprar_cartao', estado: 'pendente', variantes: [], args,
         resumo: `Compra de ${brl(valor)} em "${descricao}" (${categoria}) no cartão ${cartao}${parcelas > 1 ? `, em ${parcelas}x de ${brl(base)}` : ''}, a partir da fatura que vence em ${dmy(due)}`,
         alvos: conta ? [{ store: 'contas', id: conta.id, rev: conta.rev }] : [],
       }
+      let efeito = `Entra na fatura que vence em ${dmy(due)}.`
+      try {
+        const after = dryRun(s, (d) => addCardPurchase(d, { ...args, primeiroVencimento: args.primeiroVencimento ?? undefined }), env.now)
+        efeito += ` ${freeEffect(s, after, today)}`
+      } catch { /* a prévia falhou: o sim mostra o erro */ }
       return {
         tool: call('comprar_cartao', { valor: brl(valor), descricao, cartao, parcelas, primeiroVencimento: due }), proposal,
         sources: fatura ? [{ label: `Fatura ${cartao} · ${dm(due)}`, target: { kind: 'fatura', id: fatura.id } }] : [{ label: `Ver ${dm(due)} na Agenda`, target: { kind: 'dia', date: due } }],
+        card: { kind: 'registro', tipo: 'Gasto', valorCentavos: valor, descricao, categoria, conta: cartao, noCartao: true, parcelas, data, efeito },
         text: `Vou registrar: ${proposal.resumo}. O saldo só muda no pagamento da fatura. Confirma?`,
       }
     }
@@ -450,6 +633,95 @@ async function dispatch(tool: string, raw: Record<string, unknown>, env: Env): P
       }
     }
 
+    case 'metas': {
+      const st = goalsStatus(s, today, overview(s, today).free)
+      const abertas = st.goals.filter((g) => g.goal.concluidoEm == null && g.seal !== 'Concluída')
+      if (!abertas.length) {
+        return { tool: 'metas()', sources: [{ label: 'Planejar › Metas', target: { kind: 'tela', tela: 'planos' } }], text: st.goals.length ? 'Todas as suas metas estão concluídas. Crie uma nova em Planejar › Metas.' : 'Você ainda não tem nenhuma meta. Crie uma em Planejar › Metas e eu acompanho o ritmo.' }
+      }
+      const sorted = [...abertas].sort((a, b) => SEAL_ORDER[a.seal] - SEAL_ORDER[b.seal] || a.goal.prioridade - b.goal.prioridade)
+      const linha = (g: (typeof sorted)[number]): string => {
+        if (g.seal === 'Contínua') return g.askCents > 0 ? `Reserva contínua · ${brl(g.goal.valorGuardadoCentavos)} guardados, ${brl(g.askCents)} por mês planejados` : `Reserva contínua · ${brl(g.goal.valorGuardadoCentavos)} guardados`
+        const base = `${brl(g.goal.valorGuardadoCentavos)} de ${brl(g.goal.valorAlvoCentavos)}`
+        if (g.seal === 'Não cabe' && st.conflict?.goalId === g.goal.id) return `${base} · não cabe no prazo: pede ${brl(g.askCents)} por mês`
+        if (g.seal === 'Não cabe') return `${base} · o prazo já passou`
+        if (g.seal === 'Sem aporte recente') return `${base} · pede ${brl(g.askCents)} por mês, sem aporte nos últimos 60 dias`
+        if (g.seal === 'Abaixo do ritmo') return `${base} · pede ${brl(g.askCents)} por mês, você guardou ${brl(g.rhythm?.recentMonthlyCents ?? 0)} por mês`
+        return `${base} · ${brl(g.askCents)} por mês até ${MONTHS_PT[Number(g.goal.prazo.slice(5, 7)) - 1]} de ${g.goal.prazo.slice(0, 4)}`
+      }
+      const emDia = sorted.filter((g) => g.seal === 'Em dia').length
+      const atencao = sorted.filter((g) => g.tone === 'warn')
+      const head = [
+        emDia ? `${count(emDia, 'meta está em dia', 'metas estão em dia')}.` : null,
+        atencao.length ? `${atencao[0].goal.nome}: ${atencao[0].seal.toLowerCase()}${atencao[0].askCents > 0 ? `, pede ${brl(atencao[0].askCents)} por mês` : ''}.` : null,
+        st.conflict ? `As metas pedem ${brl(st.asksCents)} por mês e cabe guardar ${brl(st.fitsCents)}.` : null,
+      ].filter(Boolean).join(' ') || `${count(sorted.length, 'meta em aberto', 'metas em aberto')}.`
+      return {
+        tool: 'metas()', sources: [{ label: 'Planejar › Metas', target: { kind: 'tela', tela: 'planos' } }],
+        nota: 'Origem: metas e aportes registrados · ritmo: aportes dos últimos 3 meses contra o que cada meta pede · quanto cabe guardar: média dos próximos 6 meses.',
+        card: { kind: 'metas', metas: sorted.slice(0, 5).map((g) => ({ id: g.goal.id, nome: g.goal.nome, progress: g.progress, seal: g.seal, tone: g.tone, linha: linha(g) })) },
+        text: `${head}\n\n${sorted.slice(0, 5).map((g) => `${g.goal.nome} (${g.seal}): ${linha(g)}`).join('\n')}`,
+      }
+    }
+
+    case 'gastos_que_subiram': {
+      const inc = spendingIncrease(s, today)
+      const mesAnterior = MONTHS_PT[Number(inc.previous.slice(5, 7)) - 1]
+      const mes = MONTHS_PT[Number(inc.month.slice(5, 7)) - 1]
+      const nota = inc.fechado
+        ? `Origem: gastos lançados e compras de cartão pela data · período: ${mes} inteiro contra ${mesAnterior} inteiro (o mês atual começou há ${dayOf(today)} ${dayOf(today) === 1 ? 'dia' : 'dias'}) · escopo: todas as contas e cartões.`
+        : `Origem: gastos lançados e compras de cartão pela data · período: dias 1 a ${inc.day} deste mês contra dias 1 a ${inc.previousDay} de ${mesAnterior} · escopo: todas as contas e cartões.`
+      if (!inc.lines.length) return { tool: 'gastos_que_subiram()', sources: [], nota, text: inc.fechado ? `Não há gastos lançados em ${mes} nem em ${mesAnterior}.` : `Não há gastos lançados neste mês nem em ${mesAnterior} até o dia ${inc.day}.` }
+      const top = inc.top
+      let aviso: Extract<Card, { kind: 'subiram' }>['aviso'] = null
+      if (top) {
+        const limite = limitsOf(s, inc.month).get(top.categoria) ?? null
+        aviso = { categoria: top.categoria, limiteCentavos: limite, avisoCentavos: limite != null ? Math.round(limite * CATEGORY_WATCH_PERCENT / 100) : null, ativo: !!categoryWatch(s, top.categoria) }
+      }
+      const comparacao = inc.fechado ? `em ${mes}, contra ${mesAnterior}` : `contra ${mesAnterior} no mesmo número de dias`
+      const intro = inc.fechado ? `O mês começou agora, então comparei ${mes} inteiro com ${mesAnterior}. ` : ''
+      const head = intro + (top
+        ? `${top.categoria} foi o que mais subiu ${comparacao}: mais ${brl(top.diffCents)} (${count(top.nNow, 'lançamento', 'lançamentos')}, contra ${top.nBefore}).`
+        : `Nenhuma categoria subiu ${comparacao}.`)
+      const linhas = inc.lines.slice(0, 5)
+      return {
+        tool: 'gastos_que_subiram()', nota,
+        sources: [{ label: 'Planejar › Orçamento', target: { kind: 'tela', tela: 'orcamento' } }],
+        card: { kind: 'subiram', month: inc.month, previous: inc.previous, day: inc.day, fechado: inc.fechado, aviso, linhas: linhas.map((l) => ({ categoria: l.categoria, beforeCents: l.beforeCents, nowCents: l.nowCents, diffCents: l.diffCents, percent: increasePercent(l) })) },
+        text: `${head}\n\n${linhas.map((l) => `${l.categoria}: ${brl(l.beforeCents)} → ${brl(l.nowCents)} (${l.diffCents >= 0 ? 'mais' : 'menos'} ${brl(Math.abs(l.diffCents))})`).join('\n')}`,
+      }
+    }
+
+    case 'avisar_categoria': {
+      const said = text(raw.categoria)
+      const categoria = said ? matchCategory(said, [...new Set([...CATEGORIAS, ...s.transacoes.map((t) => t.categoria)])]) : null
+      if (!categoria) throw new ArgError(said ? `Não conheço a categoria "${said}".` : 'De qual categoria? Diga, por exemplo, "avise aos 80% de Alimentação".')
+      const existing = categoryWatch(s, categoria)
+      if (existing) return { tool: null, sources: [{ label: 'Planejar › Orçamento', target: { kind: 'tela', tela: 'orcamento' } }], text: `Já existe um aviso para ${categoria}: quando passar de ${brl(existing.valorCentavos)} no mês.` }
+      const valorDito = cents(raw.valorCentavos, false)
+      const porcento = typeof raw.porcento === 'number' && raw.porcento > 0 && raw.porcento <= 200 ? Math.round(raw.porcento) : CATEGORY_WATCH_PERCENT
+      const limite = limitsOf(s, ymOf(today)).get(categoria) ?? null
+      if (valorDito == null && limite == null) {
+        return {
+          tool: null, sources: [{ label: `Definir limite de ${categoria}`, target: { kind: 'tela', tela: `limite:${categoria}` } }],
+          text: `${categoria} não tem limite neste mês, então não há ${porcento}% para avisar. Defina um limite no Orçamento, ou peça com um valor: "avise quando ${categoria} passar de 400".`,
+        }
+      }
+      const teto = valorDito ?? Math.round(limite! * porcento / 100)
+      const gasto = categorySpent(s, categoria, today)
+      const descricao = valorDito != null ? `Avisar quando ${categoria} passar de ${brl0(teto)} no mês` : `Avisar quando ${categoria} passar de ${porcento}% do limite (${brl0(teto)}) no mês`
+      const done = await store.commit({
+        id: env.turnId, tipo: 'avisar_categoria', origem: 'agente', resumo: descricao,
+        run: (d) => addWatch(d, { tipo: WATCH_CATEGORY, alvo: categoria, valorCentavos: teto, descricao }),
+      }, env.now)
+      if (!done.applied) return { tool: null, sources: [], text: 'Esse aviso já tinha sido criado: não criei de novo.', acaoId: done.acao.id }
+      return {
+        tool: call('avisar_categoria', { categoria, teto: brl(teto) }), acaoId: done.acao.id,
+        sources: [{ label: 'Planejar › Orçamento', target: { kind: 'tela', tela: 'orcamento' } }],
+        text: `Aviso criado: ${categoria} ${valorDito != null ? `acima de ${brl(teto)}` : `aos ${porcento}% do limite (${brl(teto)})`} no mês. Hoje são ${brl(gasto)}${gasto > teto ? ', então ele já aparece em "Para você saber"' : ''}. O aviso aparece no Início, em "Para você saber", e volta a valer a cada mês.`,
+      }
+    }
+
     case 'lembrar': {
       const texto = text(raw.texto, 240)
       if (!texto) throw new ArgError('O que eu devo lembrar?')
@@ -471,7 +743,7 @@ async function dispatch(tool: string, raw: Record<string, unknown>, env: Env): P
     default:
       return {
         tool: null, sources: [],
-        text: 'Eu consulto e registro com os dados deste navegador. Exemplos: "quanto tenho livre?", "quanto gastei em transporte este mês?", "o que vence nos próximos 15 dias?", "posso comprar um fone de 300?", "gastei 35,90 na farmácia", "guarde 100 na reserva", "desfaz".',
+        text: 'Eu consulto e registro com os seus dados, calculando aqui no aparelho. Exemplos: "quanto tenho livre?", "quanto gastei em transporte este mês?", "o que vence nos próximos 15 dias?", "posso comprar um fone de 300 em 3x?", "como estão minhas metas?", "quais gastos aumentaram?", "gastei 35,90 na farmácia", "guarde 100 na reserva", "desfaz".',
       }
   }
 }
@@ -484,6 +756,22 @@ export async function applyProposal(p: Proposal, variante: string | null, env: E
   const { store, today } = env
   const before = store.snapshot
   const a = p.args
+  if (p.tool === 'lancar') {
+    const done = await store.commit({
+      id: p.id, tipo: 'lancar', origem: 'agente', resumo: p.resumo,
+      run: (d) => addEntry(d, {
+        tipo: a.tipo as 'Gasto' | 'Receita', data: a.data as ISODate, descricao: a.descricao as string, valorCentavos: a.valorCentavos as number,
+        categoria: a.categoria as string, conta: a.conta as string, origem: 'agente',
+      }),
+    }, env.now)
+    if (!done.applied) return { tool: null, sources: [], text: 'Esse lançamento já tinha sido registrado: não lancei de novo.', acaoId: done.acao.id }
+    const t = done.result!
+    return {
+      tool: call('lancar', { confirmado: 'sim' }), acaoId: done.acao.id,
+      sources: [{ label: `${dm(t.data)} · ${t.descricao} · ${brl(t.valorCentavos)}`, target: { kind: 'transacao', id: t.id, month: ymOf(t.data) } }, { label: `Ver ${dm(t.data)} na Agenda`, target: { kind: 'dia', date: t.data } }],
+      text: `Registrado: ${p.resumo}. ${freeDelta(before, store.snapshot, today)}`,
+    }
+  }
   if (p.tool === 'comprar_cartao') {
     const done = await store.commit({
       id: p.id, tipo: 'comprar_cartao', origem: 'agente', resumo: p.resumo,
@@ -491,7 +779,7 @@ export async function applyProposal(p: Proposal, variante: string | null, env: E
         for (const alvo of p.alvos) d.expect(alvo.store, alvo.id, alvo.rev, 'A fatura deste cartão')
         return addCardPurchase(d, {
           data: a.data as ISODate, descricao: a.descricao as string, valorCentavos: a.valorCentavos as number, categoria: a.categoria as string,
-          cartao: a.cartao as string, primeiroVencimento: a.primeiroVencimento as ISODate, parcelas: a.parcelas as number,
+          cartao: a.cartao as string, primeiroVencimento: (a.primeiroVencimento as ISODate | null) ?? undefined, parcelas: a.parcelas as number,
         })
       },
     }, env.now)

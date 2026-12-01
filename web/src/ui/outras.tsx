@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { loadProviderConfig, NO_PROVIDER, PROVIDERS, saveProviderConfig, httpProvider, type ProviderConfig, type ProviderId } from '../agent/provider'
+import { NO_PROVIDER, PROVIDERS, httpProvider, type ProviderConfig, type ProviderId } from '../agent/provider'
+import { loadProviderConfig, saveProviderConfig } from './provider-config'
 import { contribute, editEntry, payDebtInstallment, saveGoal, saveLimit, setWatchState } from '../data/commands'
 import { demoSnapshot } from '../data/demo'
 import { installmentInMonth, salariesOf } from '../domain/cashflow'

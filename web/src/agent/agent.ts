@@ -5,12 +5,12 @@
  * para lembrar fica em "Sei sobre você".
  */
 import type { ISODate } from '../domain/civil'
-import { newId, ConflictError, type Store } from '../data/store'
+import { ConflictError, newId } from '../data/draft'
 import { accountsOf, cardsOf } from '../domain/queries'
 import { CATEGORIAS } from '../domain/types'
 import { classifyAuthorization, interpretLocal, type Interpretation, type ScreenContext, type Vocabulary } from './interpret'
 import { interpretWithProvider, type ChatProvider } from './provider'
-import { applyProposal, runTool, type Env, type Proposal, type Reply } from './tools'
+import { applyProposal, runTool, type AgentStore, type Env, type Proposal, type Reply } from './tools'
 
 export interface ChatMessage {
   id: string
@@ -25,6 +25,13 @@ export interface ChatMessage {
 
 interface Persisted { messages: ChatMessage[]; acoes: string[] }
 
+export interface AgentOptions {
+  /** Lançamento pedido no chat vira proposta com Confirmar (o iPhone); desligado, grava direto (o web). */
+  confirmarLancamentos?: boolean
+  /** Quanto esperar pelo provedor antes de usar a interpretação local. */
+  providerTimeoutMs?: number
+}
+
 export class Agent {
   messages: ChatMessage[] = []
   /** Ações gravadas nesta conversa, da mais nova para a mais antiga. */
@@ -33,7 +40,7 @@ export class Agent {
   version = 0
   busy = false
 
-  constructor(private store: Store, private provider: () => Promise<ChatProvider | null>) {}
+  constructor(private store: AgentStore, private provider: () => Promise<ChatProvider | null>, private options: AgentOptions = {}) {}
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn)
@@ -89,7 +96,7 @@ export class Agent {
   }
 
   private env(ctx: ScreenContext, today: ISODate, turnId: string): Env {
-    return { store: this.store, today, ctx, turnId, now: Date.now(), acoesDaConversa: this.acoes }
+    return { store: this.store, today, ctx, turnId, now: Date.now(), acoesDaConversa: this.acoes, confirmarLancamentos: this.options.confirmarLancamentos }
   }
 
   /** Envia uma mensagem do usuário. `turnId` identifica o envio: o mesmo id reenviado não grava duas vezes. */
@@ -148,7 +155,7 @@ export class Agent {
     if (provider) {
       try {
         const memoria = this.store.snapshot.memoria.map((m) => m.texto)
-        interpretation = await interpretWithProvider(provider, message, ctx, vocab, memoria, today)
+        interpretation = await interpretWithProvider(provider, message, ctx, vocab, memoria, today, this.options.providerTimeoutMs)
         if (interpretation) via = 'provedor'
         else aviso = `${provider.nome} não devolveu uma ferramenta válida; usei a interpretação local.`
       } catch (e) {
@@ -162,13 +169,19 @@ export class Agent {
     // Pergunta ou hipótese nunca grava: vira simulação, seja quem for que interpretou.
     if (auth === 'hipotetico') {
       if ((tool === 'lancar' || tool === 'comprar_cartao') && typeof args.valorCentavos === 'number') {
+        args = { valorCentavos: args.valorCentavos, descricao: args.descricao, parcelas: tool === 'comprar_cartao' ? args.parcelas ?? null : null, cartao: args.cartao ?? null }
         tool = 'quando_posso_comprar'
-        args = { valorCentavos: args.valorCentavos, descricao: args.descricao }
         prefix = 'Isso foi uma pergunta, então só simulei: nada foi registrado.\n\n'
       } else if (tool === 'guardar_meta') {
         tool = 'quanto_posso_guardar'
         args = {}
         prefix = 'Isso foi uma pergunta, então não guardei nada.\n\n'
+      } else if (tool === 'avisar_categoria' && typeof args.categoria === 'string') {
+        // O aviso é uma gravação: a pergunta vira a oferta, e o toque no botão é o pedido.
+        return this.say({
+          text: `Posso criar o aviso de ${args.categoria}. Quer que eu crie?`, tool: null, sources: [],
+          opcoes: [{ rotulo: 'Criar o aviso', enviar: `#ferramenta avisar_categoria ${JSON.stringify(args)}` }],
+        }, via, aviso)
       } else if (tool === 'lancar' || tool === 'comprar_cartao' || tool === 'desfazer' || tool === 'lembrar') {
         return this.say({ text: 'Isso parece uma pergunta, então não alterei nada. Se quiser que eu faça, peça diretamente (por exemplo: "gastei 35,90 na farmácia").', tool: null, sources: [] }, via, aviso)
       }
@@ -202,9 +215,10 @@ export class Agent {
     }
   }
 
-  cancel(proposalId: string) {
+  /** Cancela a proposta. `quieto`: sem a mensagem "Cancelado" (o "Editar" leva ao formulário). */
+  cancel(proposalId: string, quieto = false) {
     this.setProposal(proposalId, 'cancelada')
-    this.say({ text: 'Cancelado: nada foi alterado.', tool: null, sources: [] }, 'local')
+    if (!quieto) this.say({ text: 'Cancelado: nada foi alterado.', tool: null, sources: [] }, 'local')
     this.emit()
   }
 

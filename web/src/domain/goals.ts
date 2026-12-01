@@ -12,7 +12,9 @@
  */
 import { debtAdjustments, debtDueFor, installmentsInMonth } from './cashflow'
 import { type ISODate, type YM, addMonths, daysBetween, toEpochDay, ymAdd, ymAtDay, ymDiff, ymOf } from './civil'
-import { monthEntries } from './home'
+import type { FreeToSpend } from './cashflow'
+import { avisosOf, monthEntries } from './home'
+import { savingsCapacity } from './queries'
 import { isGoalContribution, transactionsInMonth } from './series'
 import { DEBT_PAYMENT_CATEGORY, TIPO, type Divida, type ItemMeta, type Objetivo, type Snapshot, type Transacao } from './types'
 import { cardInstallments, wallet, type InstallmentPlan } from './wallet'
@@ -117,6 +119,54 @@ export function goalSeal(o: Objetivo, conflict: GoalConflict | null, today: ISOD
 
 export const sealTone = (seal: GoalSeal): 'good' | 'warn' | 'info' =>
   seal === 'Em dia' || seal === 'Concluída' ? 'good' : seal === 'Contínua' ? 'info' : 'warn'
+
+/** Uma meta com o selo de Planejar: o que pede por mês, o ritmo e o progresso. */
+export interface GoalStatus {
+  goal: Objetivo
+  seal: GoalSeal
+  tone: 'good' | 'warn' | 'info'
+  /** O que a meta pede por mês (zero para a concluída e para a reserva sem aporte planejado). */
+  askCents: number
+  rhythm: GoalRhythm | null
+  /** De 0 a 1; a reserva contínua fica em zero. */
+  progress: number
+  contributions: Contribution[]
+}
+
+export interface GoalsStatus {
+  fitsCents: number
+  asksCents: number
+  /** O conflito, se a pessoa não escolheu "Manter". */
+  conflict: GoalConflict | null
+  goals: GoalStatus[]
+}
+
+/**
+ * Todas as metas com o selo, como Planejar mostra: quanto cabe guardar, o conflito (sem o que a
+ * pessoa mandou "Manter", como no Android) e, para cada uma, o selo pelo ritmo dos aportes. É a
+ * mesma conta para a tela de Metas, o Início e a resposta do Intelligence.
+ */
+export function goalsStatus(s: Snapshot, today: ISODate, free: FreeToSpend | null): GoalsStatus {
+  const fits = savingsCapacity(s, today, free).porMesCents
+  const found = resolveConflict(s.objetivos, fits, today)
+  const kept = found ? avisosOf(s).some((a) => a.id === conflictId(found.goalId) && a.estado === 'dispensado') : false
+  const conflict = kept ? null : found
+  const asks = goalAsks(s.objetivos, today)
+  const askOf = new Map(asks.map((a) => [a.id, a.monthlyCents]))
+  const byGoal = contributionsByGoal(s.transacoes)
+  const goals = s.objetivos.map((goal): GoalStatus => {
+    const askCents = askOf.get(goal.id) ?? 0
+    const contributions = byGoal.get(goal.id) ?? []
+    const open = goal.concluidoEm == null && !isOpenReserve(goal) && goal.valorGuardadoCentavos < goal.valorAlvoCentavos
+    const rhythm = open ? rhythmOf(askCents, contributions, today) : null
+    const seal = goalSeal(goal, conflict, today, rhythm)
+    return {
+      goal, seal, tone: sealTone(seal), askCents, rhythm, contributions,
+      progress: isOpenReserve(goal) ? 0 : Math.min(1, goal.valorGuardadoCentavos / Math.max(1, goal.valorAlvoCentavos)),
+    }
+  })
+  return { fitsCents: fits, asksCents: asks.reduce((a, x) => a + x.monthlyCents, 0), conflict, goals }
+}
 
 // ── itens da meta ───────────────────────────────────────────────────────
 

@@ -465,7 +465,7 @@ export interface Aviso {
   adiadoAte?: string | null
 }
 
-export type InboxKind = 'conta' | 'entrada' | 'limite' | 'falta' | 'fixo' | 'coach' | 'fechamento'
+export type InboxKind = 'conta' | 'entrada' | 'limite' | 'falta' | 'fixo' | 'coach' | 'fechamento' | 'acompanhamento'
 
 export interface InboxItem {
   id: string
@@ -491,6 +491,8 @@ export interface InboxInput {
   limits: Map<string, number>
   coach: CoachPattern | null
   closing: MonthClosing | null
+  /** Acompanhamentos pedidos no Intelligence cuja condição vale hoje (`metWatches`). */
+  watches?: { watch: { id: number }; title: string; detail: string; key: string }[]
 }
 
 /** Os limites do mês: o de cada categoria no mês de hoje. */
@@ -561,6 +563,12 @@ export function inboxItems(s: Snapshot, today: ISODate, input: InboxInput): Inbo
     })
   }
 
+  // Avisos pedidos no chat: a chave do resultado entra no id, então a regra de categoria volta no
+  // mês seguinte mesmo depois de dispensada (como `WatchRules.resultKey` no Android).
+  for (const w of input.watches ?? []) {
+    items.push({ id: `acomp-${w.watch.id}-${w.key}`, kind: 'acompanhamento', title: w.title, body: w.detail, valueCents: 0, group: 'watch', due: null, level: 0 })
+  }
+
   if (input.coach) items.push({ id: input.coach.id, kind: 'coach', title: input.coach.title, body: input.coach.detail, valueCents: 0, group: 'watch', due: null, level: 0 })
 
   const closing = input.closing
@@ -586,7 +594,7 @@ export function inboxItems(s: Snapshot, today: ISODate, input: InboxInput): Inbo
 
 /** Piorou desde a dispensa: subiu de etapa ou o valor mudou mais de 20%. Decisão (fixo, coach) não volta. */
 export function worsened(item: InboxItem, state: Aviso): boolean {
-  if (item.kind === 'coach' || item.kind === 'fixo' || item.kind === 'fechamento') return false
+  if (item.kind === 'coach' || item.kind === 'fixo' || item.kind === 'fechamento' || item.kind === 'acompanhamento') return false
   const previousLevel = Number(state.tipo.split(':').pop()) || 0
   return item.level > previousLevel || Math.abs(item.valueCents - state.valorRef) > Math.abs(state.valorRef) * 0.2
 }

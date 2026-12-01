@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { loadProviderConfig, PROVIDERS, type ProviderConfig } from '../agent/provider'
+import { PROVIDERS, type ProviderConfig } from '../agent/provider'
+import { loadProviderConfig } from './provider-config'
 import { dm } from '../domain/civil'
 import { useApp } from './context'
 

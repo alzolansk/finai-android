@@ -2,13 +2,13 @@
  * Provedor de modelo configurável. O modelo só interpreta o pedido (escolhe a ferramenta); o
  * prompt leva o mínimo: a mensagem, a data, a tela e os NOMES cadastrados (categorias, contas,
  * cartões, metas, preferências salvas). Nenhum valor, lançamento, arquivo ou backup entra no
- * prompt, e a chave fica num banco separado deste navegador, fora de qualquer exportação.
+ * prompt. Onde a chave fica é de quem usa o agente: no web, num banco separado do navegador
+ * (`ui/provider-config.ts`); no iPhone, no Keychain. Nunca entra em exportação.
  *
  * Política de custo do FinAI: cada provedor usa o mesmo modelo gratuito fixado no Android
  * (`data/ai/*AiProvider.kt`, DEFAULT_MODEL). Se a chamada falha, o agente cai para a
  * interpretação local; nunca troca para um modelo pago.
  */
-import { openDB } from 'idb'
 import type { ISODate } from '../domain/civil'
 import { moneyIn, type Interpretation, type ScreenContext, type Vocabulary } from './interpret'
 import { TOOL_SPECS, WRITE_TOOLS } from './tools'
@@ -34,25 +34,6 @@ export const PROVIDERS: Record<Exclude<ProviderId, 'nenhum'>, { nome: string; en
 
 export const NO_PROVIDER: ProviderConfig = { provedor: 'nenhum', chave: '', baseUrl: '', modelo: '' }
 
-const configDb = () => openDB('finai-web:config', 1, { upgrade: (db) => db.createObjectStore('kv') })
-
-export async function loadProviderConfig(): Promise<ProviderConfig> {
-  try {
-    const db = await configDb()
-    const v = (await db.get('kv', 'provedor')) as ProviderConfig | undefined
-    db.close()
-    return v ?? NO_PROVIDER
-  } catch {
-    return NO_PROVIDER
-  }
-}
-
-export async function saveProviderConfig(config: ProviderConfig): Promise<void> {
-  const db = await configDb()
-  await db.put('kv', config, 'provedor')
-  db.close()
-}
-
 export interface ChatTurn { role: 'system' | 'user'; content: string }
 
 /** A única coisa que o agente precisa de um provedor: texto entra, texto sai. O teste usa um falso. */
@@ -61,7 +42,14 @@ export interface ChatProvider {
   complete(turns: ChatTurn[], signal?: AbortSignal): Promise<string>
 }
 
-export class ProviderError extends Error {}
+/** Por que o provedor falhou: decide se o roteador tenta o próximo e qual motivo mostrar. */
+export type ProviderFailure = 'chave' | 'cota' | 'http' | 'rede' | 'tempo' | 'vazio'
+
+export class ProviderError extends Error {
+  constructor(message: string, readonly kind: ProviderFailure = 'http') {
+    super(message)
+  }
+}
 
 export function httpProvider(config: ProviderConfig, fetchImpl: typeof fetch = fetch): ChatProvider | null {
   if (config.provedor === 'nenhum') return null
@@ -79,16 +67,83 @@ export function httpProvider(config: ProviderConfig, fetchImpl: typeof fetch = f
       try {
         res = await fetchImpl(endpoint, { method: 'POST', headers, signal, body: JSON.stringify({ model, messages: turns, temperature: 0, max_tokens: 300 }) })
       } catch (e) {
-        throw new ProviderError((e as Error).name === 'AbortError' ? 'O provedor demorou demais para responder.' : 'Não foi possível falar com o provedor (sem rede ou bloqueado pelo navegador).')
+        const aborted = (e as Error).name === 'AbortError'
+        throw new ProviderError(aborted ? 'O provedor demorou demais para responder.' : 'Não foi possível falar com o provedor (sem rede ou bloqueado pelo navegador).', aborted ? 'tempo' : 'rede')
       }
       if (!res.ok) {
         // O corpo do erro pode repetir o prompt: só o código vai para a mensagem.
-        throw new ProviderError(res.status === 401 || res.status === 403 ? 'O provedor recusou a chave.' : res.status === 429 ? 'O provedor atingiu o limite de uso gratuito por agora.' : `O provedor respondeu com erro ${res.status}.`)
+        throw new ProviderError(
+          res.status === 401 || res.status === 403 ? 'O provedor recusou a chave.' : res.status === 429 ? 'O provedor atingiu o limite de uso gratuito por agora.' : `O provedor respondeu com erro ${res.status}.`,
+          res.status === 401 || res.status === 403 ? 'chave' : res.status === 429 ? 'cota' : 'http',
+        )
       }
       const body = (await res.json()) as { choices?: { message?: { content?: string } }[] }
       const content = body.choices?.[0]?.message?.content
-      if (typeof content !== 'string' || !content.trim()) throw new ProviderError('O provedor respondeu vazio.')
+      if (typeof content !== 'string' || !content.trim()) throw new ProviderError('O provedor respondeu vazio.', 'vazio')
       return content
+    },
+  }
+}
+
+// ── roteador (porta do `AiRouter` do Android) ───────────────────────────
+
+/** Quanto o roteador espera por um provedor: acima do pior caso legítimo, como no Android. */
+export const PROVIDER_TIMEOUT_MS = 50_000
+
+/** A ordem fixa do Android (`ProviderId.entries`). */
+export const PROVIDER_ORDER = ['gemini', 'groq', 'openrouter', 'mistral', 'cerebras'] as const
+
+export interface RouterHooks {
+  /** O provedor bateu no limite gratuito hoje: é pulado até amanhã. */
+  isExhausted?: (id: string) => boolean
+  markExhausted?: (id: string) => void
+  timeoutMs?: number
+}
+
+const FAILURE_RANK: Record<ProviderFailure, number> = { chave: 0, cota: 1, http: 2, rede: 3, tempo: 3, vazio: 4 }
+
+/**
+ * Tenta cada provedor configurado na ordem fixa, pulando o que falhou ou esgotou a cota de hoje.
+ * Sem resposta nem erro em 50 s, desiste em vez de tentar os outros (é a rede, não o provedor).
+ * Nunca troca de modelo: cada provedor usa o seu modelo gratuito fixado.
+ */
+export function routedProvider(entries: { id: string; provider: ChatProvider }[], hooks: RouterHooks = {}): ChatProvider | null {
+  if (!entries.length) return null
+  const timeoutMs = hooks.timeoutMs ?? PROVIDER_TIMEOUT_MS
+  let last = entries[0].provider.nome
+  return {
+    get nome() {
+      return last
+    },
+    async complete(turns, signal) {
+      let best: ProviderError | null = null
+      for (const { id, provider } of entries) {
+        if (hooks.isExhausted?.(id)) continue
+        if (signal?.aborted) throw new ProviderError('O pedido foi cancelado.', 'tempo')
+        const controller = new AbortController()
+        let timedOut = false
+        const timer = setTimeout(() => {
+          timedOut = true
+          controller.abort()
+        }, timeoutMs)
+        const relay = () => controller.abort()
+        signal?.addEventListener('abort', relay)
+        try {
+          last = provider.nome
+          return await provider.complete(turns, controller.signal)
+        } catch (e) {
+          if (timedOut) throw new ProviderError(`A IA não respondeu em ${Math.round(timeoutMs / 1000)} segundos. Confira a conexão com a internet.`, 'tempo')
+          if (signal?.aborted) throw new ProviderError('O pedido foi cancelado.', 'tempo')
+          const err = e instanceof ProviderError ? e : new ProviderError((e as Error).message || 'Falha inesperada.', 'http')
+          if (err.kind === 'cota') hooks.markExhausted?.(id)
+          const named = new ProviderError(`${provider.nome}: ${err.message}`, err.kind)
+          if (!best || FAILURE_RANK[named.kind] < FAILURE_RANK[best.kind]) best = named
+        } finally {
+          clearTimeout(timer)
+          signal?.removeEventListener('abort', relay)
+        }
+      }
+      throw best ?? new ProviderError('Todos os provedores configurados esgotaram a cota gratuita de hoje.', 'cota')
     },
   }
 }
