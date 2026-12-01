@@ -39,6 +39,9 @@ interface AppState {
   restorePersonal: (snapshot: Snapshot) => Promise<void>
   updateMeta: (patch: Partial<Meta>) => Promise<void>
   dismissLast: () => void
+  /** Preferências do espaço aberto que não são registro financeiro (lista de desejos). Fora do backup. */
+  kvGet: <T>(key: string) => Promise<T | undefined>
+  kvSet: (key: string, value: unknown) => Promise<void>
 }
 
 let current: SqliteStore | null = null
@@ -125,6 +128,9 @@ export const useApp = create<AppState>((set, get) => {
     },
 
     dismissLast: () => set({ lastAction: null }),
+
+    kvGet: (key) => need().kvGet(key),
+    kvSet: (key, value) => need().kvSet(key, value),
   }
 })
 

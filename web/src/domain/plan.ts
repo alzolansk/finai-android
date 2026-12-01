@@ -172,7 +172,7 @@ export interface PurchaseSimulation {
   verdict: Verdict
   sentence: string
   free: { before: FreeToSpend | null; after: FreeToSpend | null }
-  /** O mês em que a compra pesa mais na renda, antes e depois dela. Nulo sem renda. */
+  /** No cartão, o mês em que a parcela pesa mais na renda, antes e depois dela. Nulo à vista ou sem renda. */
   commitment: { before: IncomeCommitment; after: IncomeCommitment } | null
   /** Primeiro dia de compra, a partir do escolhido, em que ela cabe mantendo a margem. */
   firstViable: ISODate | null
@@ -244,9 +244,9 @@ export function simulatePurchase(s: Snapshot, today: ISODate, input: PurchaseInp
   const worst = worstOf(months)
   const verdict = verdictOf(worst.withCents, margin)
 
-  // Compromissos por mês: o mês em que a compra pesa mais.
+  // Compromissos por mês: o mês em que a parcela pesa mais. À vista não vira compromisso.
   const byMonth = new Map<YM, number>()
-  for (const p of schedule.payments) if (p.date <= end) byMonth.set(ymOf(p.date), (byMonth.get(ymOf(p.date)) ?? 0) + p.cents)
+  if (input.cartao) for (const p of schedule.payments) if (p.date <= end) byMonth.set(ymOf(p.date), (byMonth.get(ymOf(p.date)) ?? 0) + p.cents)
   let commitment: PurchaseSimulation['commitment'] = null
   for (const [month, cents] of byMonth) {
     const before = incomeCommitment(s, month, today)

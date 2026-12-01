@@ -3,7 +3,8 @@
  * frase ("35,90 de farmácia hoje no pix", intérprete local, sem rede). Cartão de 1 a 24 parcelas
  * com a primeira e a última fatura; Repetir (todo mês ou por alguns meses); "vou pagar" vira
  * conta a pagar. O efeito no livre aparece antes do sim. Também abre para Editar e Duplicar
- * (`editar` / `duplicar` + `mes`), e com a conta já escolhida (`conta`).
+ * (`editar` / `duplicar` + `mes`), com a conta já escolhida (`conta`) e com a compra do simulador
+ * (`valor`, `descricao`, `parcelas`, `data`), que só grava no sim do botão de salvar.
  */
 import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
@@ -12,7 +13,7 @@ import { Keyboard, StyleSheet, View } from 'react-native'
 import { dateIn, parseEntryPhrase } from '@agent/interpret'
 import { addBill, addCardPurchase, addEntry, editEntry } from '@data/commands'
 import type { Draft } from '@data/draft'
-import { addDays, dm, dmy, fullDate, ymAdd, ymLong, ymOf, type ISODate, type YM } from '@domain/civil'
+import { addDays, dm, dmy, fullDate, isValidDate, ymAdd, ymLong, ymOf, type ISODate, type YM } from '@domain/civil'
 import { brl, count } from '@domain/money'
 import { isRecurringSeries, type EditScope } from '@domain/series'
 import { accountChoices, occurrence, suggestCategory } from '@domain/transactions'
@@ -37,6 +38,8 @@ const QUICK_PARCELS = [1, 2, 3, 6, 10, 12, 24]
 const MAX_PARCELS = 24
 const SCOPES = ['Só esta', 'Esta e as próximas'] as const
 const INCOME_CATEGORY = 'Renda'
+/** Compra vinda do simulador sem categoria sugerida pelo nome (a mesma do simulador do Android). */
+const PURCHASE_CATEGORY = 'Compras'
 
 const kindOf = (t: Transacao): Kind => (t.tipo === TIPO.Receita ? 'Entrada' : t.tipo === TIPO.Transferencia ? 'Transferência' : 'Saída')
 const stripParcel = (text: string) => text.replace(/\s·\sparcela\s\d+\/\d+$/, '')
@@ -55,7 +58,9 @@ interface Initial {
   data: ISODate
 }
 
-function initialFrom(s: Snapshot, today: ISODate, p: { editar?: string; duplicar?: string; mes?: string; conta?: string }): Initial {
+type Params = { editar?: string; duplicar?: string; mes?: string; conta?: string; valor?: string; descricao?: string; parcelas?: string; data?: string }
+
+function initialFrom(s: Snapshot, today: ISODate, p: Params): Initial {
   const { contas, cartoes } = accountChoices(s)
   const spendable = contas.filter((n) => !wallet(s).contas.find((c) => c.nome === n && outsideFree(c.tipo)))
   const first = p.conta && [...contas, ...cartoes].includes(p.conta) ? p.conta : spendable[0] ?? contas[0] ?? 'Conta principal'
@@ -63,7 +68,7 @@ function initialFrom(s: Snapshot, today: ISODate, p: { editar?: string; duplicar
   const base: Initial = { mode: 'novo', stored: null, month: null, kind: 'Saída', cents: 0, descricao: '', categoria: null, pagoCom: first, destino: other, parcelas: 1, data: today }
   const id = Number(p.editar ?? p.duplicar)
   const stored = Number.isFinite(id) ? s.transacoes.find((t) => t.id === id) ?? null : null
-  if (!stored) return base
+  if (!stored) return presetFrom(s, today, base, p)
   const month = (p.mes ?? ymOf(stored.data)) as YM
   const t = occurrence(s, stored.id, month) ?? stored
   const card = t.faturaId != null
@@ -78,8 +83,21 @@ function initialFrom(s: Snapshot, today: ISODate, p: { editar?: string; duplicar
   }
 }
 
+/** A compra que veio do simulador ("Fiz a compra: lançar"): valor, descrição, cartão, parcelas e dia. */
+function presetFrom(s: Snapshot, today: ISODate, base: Initial, p: Params): Initial {
+  const cents = Number(p.valor)
+  if (!Number.isSafeInteger(cents) || cents <= 0) return base
+  const descricao = p.descricao?.trim() ?? ''
+  const parcelas = Number(p.parcelas)
+  return {
+    ...base, cents, descricao, categoria: (descricao ? suggestCategory(s, descricao)?.categoria : null) ?? PURCHASE_CATEGORY,
+    parcelas: Number.isInteger(parcelas) && parcelas >= 1 ? Math.min(MAX_PARCELS, parcelas) : 1,
+    data: isValidDate(p.data) && p.data >= today ? p.data : today,
+  }
+}
+
 export default function Lancar() {
-  const params = useLocalSearchParams<{ editar?: string; duplicar?: string; mes?: string; conta?: string }>()
+  const params = useLocalSearchParams<Params>()
   const snapshot = useApp((s) => s.snapshot)
   const today = useToday()
   // O formulário começa do registro uma vez; gravar fecha a folha.

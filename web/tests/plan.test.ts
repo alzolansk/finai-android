@@ -144,6 +144,7 @@ describe('simulador de compra', () => {
     const sim = simulatePurchase(base, TODAY, { valorCentavos: 240_000, data: TODAY, cartao: 'Lume', parcelas: 2 })
     expect(sim.commitment).not.toBeNull()
     expect(sim.commitment!.after.committedCents - sim.commitment!.before.committedCents).toBe(120_000)
+    expect(simulatePurchase(base, TODAY, { valorCentavos: 240_000, data: TODAY, cartao: null, parcelas: 1 }).commitment).toBeNull()
   })
 
   it('a estimativa do dia a dia fica ao lado, sem mudar o veredito', () => {

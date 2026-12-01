@@ -1,21 +1,19 @@
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
-import { View, useWindowDimensions } from 'react-native'
+import { useMemo, useState } from 'react'
+import { View } from 'react-native'
 
-import { dmy, weekday, ymLong, ymOf } from '@domain/civil'
+import { dmy, ymAdd, ymAtDay, ymLong, ymOf, type ISODate, type YM } from '@domain/civil'
 import { brl, count } from '@domain/money'
+import { flowCalendar, flowProjection, incomeCommitment } from '@domain/plan'
 
 import { Divider, EmptyState, IconButton, icons, MoneyRow, Panel, ProgressTrack, SectionHeader, Txt } from '@/components/base'
-import { PreviewChart } from '@/components/chart'
 import { TabScreen } from '@/components/chrome'
 import { Choices } from '@/components/controls'
-import { MotionPressable } from '@/components/motion'
+import { CommitmentPanel, DayDetail, MonthCalendar, StepProjection } from '@/components/plan'
 import { dateMark, movementRow } from '@/format'
-import { useApp } from '@/state/app'
 import { useFinance, type Finance } from '@/state/finance'
 import { categoryStyle } from '@/theme/categories'
 import { useColors } from '@/theme/theme'
-import { radius } from '@/theme/type'
 
 const SECTIONS = ['Fluxo', 'Orçamento', 'Metas'] as const
 type Section = (typeof SECTIONS)[number]
@@ -38,16 +36,32 @@ function Planning({ initial }: { initial: Section }) {
 }
 
 function Flow({ finance }: { finance: Finance }) {
-  const demo = useApp((state) => state.space === 'demo')
+  const { snapshot: s, today } = finance
+  const [month, setMonth] = useState<YM>(ymOf(today))
+  const [selected, setSelected] = useState<ISODate>(today)
+  const projection = useMemo(() => flowProjection(s, today), [s, today])
+  const cal = useMemo(() => flowCalendar(s, today, month), [s, today, month])
+  const commitment = useMemo(() => incomeCommitment(s, month, today), [s, month, today])
+  const day = cal.days.find((d) => d.date === selected) ?? cal.days[0]
+  const tightest = projection.tightest.date
+  const changeMonth = (by: -1 | 1 | 0) => {
+    const next = by === 0 ? ymOf(today) : ymAdd(month, by)
+    setMonth(next)
+    setSelected(next === ymOf(today) ? today : ymAtDay(next, 1))
+  }
   return (
     <>
-      {demo ? <FlowPreview /> : null}
+      <MonthCalendar cal={cal} today={today} selected={day.date} tightest={ymOf(tightest) === month ? tightest : null}
+        onSelect={setSelected} onMonth={changeMonth} />
+      <DayDetail day={day} today={today} />
+      <StepProjection p={projection} />
+      <CommitmentPanel c={commitment} />
       <View>
         <SectionHeader title="Movimentos do mês" />
-        <Txt t="small" color="textSecondary" style={{ marginBottom: 8 }}>{ymLong(ymOf(finance.today))}</Txt>
-        {finance.month.length ? (
+        <Txt t="small" color="textSecondary" style={{ marginBottom: 8 }}>{ymLong(month)}</Txt>
+        {cal.days.some((d) => d.movements.length) ? (
           <Panel style={{ paddingVertical: 2 }}>
-            {finance.month.map((move, index) => (
+            {cal.days.flatMap((d) => d.movements).map((move, index) => (
               <View key={`${move.date}-${move.descricao}-${index}`}>
                 {index > 0 ? <Divider /> : null}
                 <MoneyRow {...movementRow(move)} dateMark={dateMark(move.date)} />
@@ -56,57 +70,6 @@ function Flow({ finance }: { finance: Finance }) {
           </Panel>
         ) : <EmptyState text="Nenhum movimento neste mês" />}
       </View>
-    </>
-  )
-}
-
-const EXAMPLE_DAYS = [1, 2, 3, 4, 10, 15, 18, 28]
-const DECEMBER_START = weekday('2026-12-01')
-const WEEKDAY_INITIALS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
-
-function FlowPreview() {
-  const c = useColors()
-  const { width, fontScale } = useWindowDimensions()
-  const [selected, setSelected] = useState(3)
-  const compact = width < 370 || fontScale >= 1.45
-  return (
-    <>
-      <Panel style={{ gap: 6 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <Txt t="titleSmall" style={{ flex: 1 }}>Dezembro</Txt>
-          <Txt t="small" color="textSecondary">Exemplo</Txt>
-        </View>
-        {!compact ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-            {WEEKDAY_INITIALS.map((letter, index) => (
-              <Txt key={index} t="small" color="textMuted" style={{ width: '14.28%', textAlign: 'center' }}>{letter}</Txt>
-            ))}
-            {Array.from({ length: DECEMBER_START }, (_, index) => <View key={`blank-${index}`} style={{ width: '14.28%' }} />)}
-            {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
-              <MotionPressable key={day} accessibilityRole="button" accessibilityLabel={`${day} de dezembro`}
-                accessibilityState={{ selected: day === selected }} feedback="selection" onPress={() => setSelected(day)}
-                style={{ width: '14.28%', minHeight: 44, alignItems: 'center', justifyContent: 'center', gap: 3,
-                  borderRadius: radius.sm, backgroundColor: day === selected ? c.irisSoft : 'transparent' }}>
-                <Txt t="smallStrong" color={day === selected ? 'iris' : 'textPrimary'}>{day}</Txt>
-                <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: EXAMPLE_DAYS.includes(day) ? c.iris : 'transparent' }} />
-              </MotionPressable>
-            ))}
-          </View>
-        ) : (
-          <Choices label="Dias com movimentos de exemplo" options={EXAMPLE_DAYS.map(String)}
-            selected={String(selected)} onChange={(day) => setSelected(Number(day))} />
-        )}
-        <Txt t="support" color="textSecondary">{selected} de dezembro</Txt>
-        {selected === 3 ? <MoneyRow title="Fatura Cartão Lume" subtitle="Conta a pagar" cents={-148632} /> :
-          <Txt t="small" color="textSecondary">{EXAMPLE_DAYS.includes(selected) ? 'Movimento previsto' : 'Nenhum movimento previsto'}</Txt>}
-      </Panel>
-      <Panel style={{ gap: 6 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <Txt t="titleSmall" style={{ flex: 1 }}>Projeção do saldo</Txt>
-          <Txt t="small" color="textSecondary">Exemplo</Txt>
-        </View>
-        <PreviewChart projection />
-      </Panel>
     </>
   )
 }
