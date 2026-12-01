@@ -142,6 +142,17 @@ Apple ID grátis. Sem EAS.
   liga a IA no mesmo ponto. Campos e gravação em `ios/src/state/entry.ts`, compartilhados pelos dois
   jeitos. Conferido: 63 testes iOS e o roteiro no navegador. **Não validado:** nada no iPhone.
 
+- **Fase 8, Planejar › Orçamento e Metas (01/12):** motor em `web/src/domain/budget.ts` e
+  `goals.ts` (compartilhado; portas de `paceNote`, `LimitSuggestion`, `SubscriptionLines`,
+  `GoalConflictResolver`, `GoalRhythm`, `DebtCalculator`, `DebtEntry`, `DebtPrepayment`, testadas com
+  os casos dos testes Kotlin). Orçamento com gasto variável, selos Cabe/Atenção/Passou e "Restam",
+  sugestão de limite e assinaturas com custo no ano ("sem uso" só com "Usei hoje"). Metas com o que
+  pedem, conflito ("Manter" nos avisos, chave do Android), ritmo, **itens** (backup em `web.metas`),
+  reserva contínua em **meses do custo essencial** (regra nova), dívidas com fim previsto, "Paguei a
+  parcela", parcelados e a **sugestão de antecipar** com a maior renda extra prevista (não grava).
+  Conferido: 207 testes web, 64 iOS e as telas e gravações no navegador (390 px, claro e escuro).
+  **Não validado:** nada no iPhone; o web (`web/src/ui`) não tem as seções novas.
+
 ## Regras que continuam valendo
 
 Decisões do usuário e do projeto. Não reabra sem pedir.

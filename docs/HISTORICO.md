@@ -7,6 +7,35 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS, Fase 8: Planejar › Orçamento e Metas (01/12/2026).**
+O que entrou está em `planning-ios.md` › Fase 8 › Implementação. Decisões e causas:
+- **Portas com os casos dos testes Kotlin:** `paceNote`, `LimitSuggestion`, `SubscriptionLines`,
+  `GoalConflictResolver` (pedido, quem cede, selo), `GoalRhythm`, `DebtCalculator` (inclusive o
+  Picpay que terminava em abr/27 pela amortização e termina em dez/26 pelo contrato), `DebtEntry` e
+  `DebtPrepayment` (`web/tests/goals.test.ts`). Não há cenário golden novo: o critério "selos e fins
+  iguais aos do Android" está coberto por esses casos, não por um backup gerado no Kotlin.
+- **O `goalRhythm` antigo (`queries.ts`) dava "Concluída" para a reserva contínua** (alvo zero, então
+  guardado ≥ alvo). O Início passou a usar o mesmo selo de Planejar (`goals-model.ts`): "Contínua".
+- **"Manter" do conflito** vai com os avisos (`meta-conflito-<id>`, a chave do Android). Como no
+  Android, com o conflito mantido o selo volta a seguir o ritmo.
+- **Itens da meta** ficam no próprio registro (`Objetivo.itens`) e no backup em `web.metas`, que o
+  Android ignora; a meta sem itens sai no backup igual a antes (o teste de ida e volta pegou um
+  `itens: null` sobrando).
+- **Meses de reserva** usam o custo essencial (regra nova): contas fixas, séries que se repetem,
+  parcelas de dívida e o avulso de moradia, mercado, saúde, transporte, educação e serviços, na média
+  dos 3 meses fechados. O Android mostra a reserva em dias de gasto total; aqui não há paridade.
+- **Antecipar com renda extra:** a maior entrada avulsa futura ou conta a receber nos próximos 120
+  dias. A primeira versão pegava a mais próxima e, na demonstração, escolhia um reembolso de R$ 240
+  que não paga nenhuma parcela; a sugestão nunca aparecia. É só recomendação: nada grava.
+- **Guardar e pagar parcela só saem de conta que entra no livre:** a primeira versão oferecia o
+  vale-refeição e a Caixinha.
+- **Metro guardou o pacote antigo duas vezes** depois de mudar `web/src/domain/goals.ts` com o
+  servidor no ar; `expo start --clear` resolveu. Conferir no navegador depois de reiniciar limpo.
+- **Validado:** 207 testes web, 64 iOS (inclui `goals.test.ts` no SQLite: gravar, reabrir com os mesmos
+  números, desfazer a parcela), `tsc` e lint nos dois; no navegador (390 px, claro e escuro) as duas
+  seções, marcar item, guardar com o efeito no livre, pagar parcela, nova meta, limite pela sugestão e
+  "Usei hoje". **Não validado:** nada no iPhone; a tela do web (`web/src/ui`) não ganhou as seções novas.
+
 **FinAI iOS, a bolha virou gota de água em Skia (01/12/2026).**
 - **Por quê:** o usuário achou a bolha pouco "de vidro": queria uma gota que distorce o que está
   embaixo e entorta as letras enquanto muda de forma. O `GlassView` nativo só desfoca o fundo e não

@@ -21,7 +21,8 @@ seção 4 diz o que fazemos no lugar.
 | 5 · Início | implementada (30/11); conferida no Node e no navegador, falta no iPhone. O cenário golden da visão do ano precisa ser regerado no PC (Gradle) |
 | 6 · Lançar e Transações | implementada (30/11); conferida no Node e no navegador, falta no iPhone (P3: fluidez e teclado) |
 | 7 · Planejar › Fluxo e simulador | implementada (01/12); conferida no Node e no navegador, falta no iPhone |
-| 8 – 14 | não começadas; decisões do design respondidas (seção 5) |
+| 8 · Planejar › Orçamento e Metas | implementada (01/12); conferida no Node e no navegador, falta no iPhone |
+| 9 – 14 | não começadas; decisões do design respondidas (seção 5) |
 
 ## 1. Decisões (não reabra sem pedir)
 
@@ -499,6 +500,41 @@ Implementação (01/12):
   **meses de reserva** (custo essencial); dívidas e parcelados com progresso e fim previsto
   (`DebtSchedule`, registrar parcela); **sugestão de antecipar parcelas** com renda extra.
 **Pronto quando:** selos, saldos e fins previstos iguais aos do Android no mesmo backup.
+
+Implementação (01/12):
+- **Motor** (compartilhado, teste em `web/tests/goals.test.ts` com os casos dos testes Kotlin):
+  `web/src/domain/budget.ts`: `paceNote` (porta de `SpendingAnalysis.paceNote`, com selo Cabe,
+  Atenção, No limite ou Passou), `budgetMonth` (gasto variável contra fixo, soma dos limites, média
+  variável dos 3 meses fechados, categorias com limite mesmo sem gasto, "repetir os limites do mês
+  passado"), `limitSuggestions` (regra 10), `subscriptionLines` (meses seguidos de cobrança, custo no
+  ano, "sem uso" só com o último uso marcado há 45 dias). `web/src/domain/goals.ts`: `goalAsks`,
+  `resolveConflict` e `goalSeal` (porta de `GoalConflictResolver`), `rhythmOf` (`GoalRhythm`),
+  `goalItems`, `essentialCost` e `reserveMonths` (regra nova), `debtSummary` e `debtEnd`
+  (`DebtCalculator`: contrato termina na última parcela, sem contrato pela amortização, parcela menor
+  que o juro não acaba), `prepayment` (`DebtPrepayment`), `prepaySuggestion` (a maior renda extra
+  prevista em 120 dias contra a dívida mais cara acima de 3% a.m.), `installmentsOverview` (falta
+  pagar em parcelas e o mês livre, como `CommitmentsSchedule`).
+- **Comandos:** `saveGoal` aceita reserva contínua, aporte planejado e itens; `toggleGoalItem`,
+  `completeGoal`, `deleteGoal`, `moveGoal` (prioridade); `removeLimit`, `repeatLimits`;
+  `saveSubscription`, `markSubscriptionUsed`, `setSubscriptionActive`, `deleteSubscription`;
+  `saveDebt` (porta de `DebtEntry.build`) e `deleteDebt`. Itens da meta no backup em `web.metas`.
+- **Orçamento** (`(tabs)/planejar.tsx`, peças em `src/components/goals.tsx`): gastos variáveis até
+  hoje com o fixo e a média ao lado, o total contra a soma dos limites com selo e frase, categorias
+  com ícone, barra, selo e "Restam…", assinaturas com o custo mensal e anual. Folhas `limite.tsx`
+  (teclado de centavos, sugestão pela média, selo que o limite daria, tirar o limite) e
+  `assinatura.tsx` (nome, valor, ano, "Usei hoje", cancelada, excluir).
+- **Metas:** quanto cabe guardar contra o que as metas pedem, o conflito com "Mudar para…" e
+  "Manter", cada meta com selo, progresso, o que pede por mês, o porquê do selo, itens marcáveis,
+  último aporte e ritmo, Guardar e Editar; reserva contínua com os meses do custo essencial;
+  concluídas com Reabrir; dívidas da mais cara para a mais barata com fim previsto, juros do mês e
+  "Paguei a parcela"; parcelado no cartão; a sugestão de antecipar. Folhas `meta.tsx` (com valor ou
+  contínua, prazo por mês, itens, concluir, excluir), `guardar.tsx` (com o efeito no livre),
+  `divida.tsx` (contrato ou saldo, fim previsto antes de salvar) e `pagar-parcela.tsx`. O Início
+  usa o mesmo selo (`src/state/goals-model.ts`).
+- **Fica para depois:** o roteiro de negociação e o "Ensaiar a ligação" do Android (dependem do
+  Intelligence, Fase 9); editar o vencimento de uma parcela só; resgatar de uma meta; a tela do web
+  com as seções novas; os quatro passos do fechamento do mês do Android (lançar a cobrança que faltou,
+  aplicar limites, guardar a sobra, avisar a categoria).
 
 ### Fase 9 · Intelligence — G
 
