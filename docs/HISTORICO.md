@@ -7,6 +7,39 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS, Fase 9: Intelligence (01/12/2026).**
+O que entrou está em `planning-ios.md` › Fase 9 › Implementação. Decisões e causas:
+- **Por que o agente ficou atrás de uma interface (`AgentStore`):** `agent.ts` importava o `Store`
+  do web, que puxa o `idb`, e `provider.ts` guardava a chave no IndexedDB. O iOS não pode carregar
+  nada disso. O SQLite do iOS já cumpria o mesmo contrato (snapshot, commit, undo, kv), então bastou
+  tipar contra ele e mover a configuração do web para `ui/provider-config.ts`.
+- **Lançamento pelo chat pede o sim no iPhone, e no web não:** o design pede o cartão de registro com
+  Confirmar/Editar/Cancelar e o "Pronto quando" diz "grava só depois do sim". O web grava o pedido
+  explícito direto (decisão antiga, com testes); virou a opção `confirmarLancamentos` do agente.
+- **O efeito antes do sim é calculado num rascunho que não grava** (`runAction` sobre uma cópia do
+  snapshot): é o mesmo comando que o Confirmar roda, então o número da prévia é o que vai acontecer.
+- **A compra no cartão pelo chat usava `nextInvoiceDue`** (a fatura conhecida) e gravava com o
+  primeiro vencimento fixo. Com a Carteira (Fase 4) o formulário usa o fechamento (`resolveInvoice`);
+  agora o chat também, e só passa o vencimento quando o cartão não tem os dias informados.
+- **"Uber no meu" virava a descrição** de "Registre 45 reais de Uber no meu cartão": o intérprete não
+  tirava o possessivo antes de "cartão". Corrigido no `parseEntryPhrase` (vale para o "+" também).
+- **"Avisar aos 80%" é o acompanhamento de categoria do Android** em vez de um campo novo no
+  orçamento: o backup já leva `acompanhamentos`, o Android reavalia a regra no `FinanceCheckWorker` e
+  a chave do resultado inclui o mês, então dispensar não esconde o aviso do mês seguinte.
+- **Gastos que subiram no começo do mês:** com a data de hoje (dia 1), a comparação era um dia contra
+  um dia. Antes do dia 7 a resposta compara o mês que acabou, inteiro, com o anterior, e diz isso.
+- **Composer invisível no navegador:** o fundo de vidro (posição absoluta) pintava por cima do campo,
+  que não tinha posição. O campo ganhou uma View própria. O Metro também serviu código velho de novo
+  depois de mudar arquivos com o servidor no ar; conferir sempre depois de `expo start --clear`.
+- **Validado:** 224 testes web (`intelligence.test.ts`: intérprete das cinco sugestões, cartões,
+  registro com sim, cancelar, cartão pelo fechamento, aviso e "Para você saber", começo do mês,
+  roteador com cota, tempo esgotado e o motivo mais útil), 67 iOS (o agente sobre o SQLite: cartões
+  sem gravar, Confirmar, reabrir com a conversa, Desfazer, o aviso no backup), `tsc`, lint, build do
+  web e `expo export --platform ios`; no navegador (390 px, claro e escuro) as cinco sugestões,
+  Confirmar, Cancelar, Editar abrindo o "+", o aviso e a lista em Orçamento, Perfil e as duas folhas.
+  **Não validado:** nada no iPhone (teclado subindo o composer, ditado, Keychain), nenhuma chave real
+  de provedor (sem rede para eles aqui), o aviso chegando em "Para você saber" pela tela (só no teste).
+
 **FinAI iOS, Fase 8: Planejar › Orçamento e Metas (01/12/2026).**
 O que entrou está em `planning-ios.md` › Fase 8 › Implementação. Decisões e causas:
 - **Portas com os casos dos testes Kotlin:** `paceNote`, `LimitSuggestion`, `SubscriptionLines`,

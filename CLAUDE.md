@@ -153,6 +153,16 @@ Apple ID grátis. Sem EAS.
   Conferido: 207 testes web, 64 iOS e as telas e gravações no navegador (390 px, claro e escuro).
   **Não validado:** nada no iPhone; o web (`web/src/ui`) não tem as seções novas.
 
+- **Fase 9, Intelligence (01/12):** o agente de `web/src/agent/` passou a ser compartilhado com o iOS
+  (fala com um `AgentStore`; o IndexedDB do web ficou em `web/src/ui/provider-config.ts`). Respostas em
+  cartão (`Reply.card`): livre, registro com Confirmar/Editar/Cancelar (no iOS todo lançamento pelo
+  chat pede o sim: `confirmarLancamentos`), compra parcelada (`simulatePurchase`), metas (`goalsStatus`,
+  agora no motor) e gastos que subiram (`web/src/domain/watches.ts`) com "Avisar aos 80%", que grava o
+  acompanhamento de categoria do Android e aparece em "Para você saber". Chaves dos cinco provedores
+  no Keychain (`ios/src/data/ai-keys.ts`), roteador com 50 s por provedor (`routedProvider`).
+  Conferido: 224 testes web, 67 iOS, `expo export` iOS e o roteiro no navegador sem chave (390 px,
+  claro e escuro). **Não validado:** nada no iPhone (teclado, ditado, Keychain), nenhuma chave real.
+
 ## Regras que continuam valendo
 
 Decisões do usuário e do projeto. Não reabra sem pedir.

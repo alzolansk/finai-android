@@ -22,7 +22,8 @@ seção 4 diz o que fazemos no lugar.
 | 6 · Lançar e Transações | implementada (30/11); conferida no Node e no navegador, falta no iPhone (P3: fluidez e teclado) |
 | 7 · Planejar › Fluxo e simulador | implementada (01/12); conferida no Node e no navegador, falta no iPhone |
 | 8 · Planejar › Orçamento e Metas | implementada (01/12); conferida no Node e no navegador, falta no iPhone |
-| 9 – 14 | não começadas; decisões do design respondidas (seção 5) |
+| 9 · Intelligence | implementada (01/12); conferida no Node e no navegador sem chave de IA. Falta no iPhone, com teclado e ditado, e com uma chave real |
+| 10 – 14 | não começadas; decisões do design respondidas (seção 5) |
 
 ## 1. Decisões (não reabra sem pedir)
 
@@ -553,6 +554,47 @@ esses percursos no iPhone com e sem o teclado aberto.
 
 **Pronto quando:** sem chave ele entende pedidos diretos; com uma chave real responde, propõe e
 grava só depois do sim; desfazer funciona pelo chat.
+
+Implementação (01/12):
+- **Agente compartilhado de verdade.** `web/src/agent/` não depende mais do IndexedDB: o agente fala
+  com um `AgentStore` (snapshot, `commit`, `undo`, `kvGet`, `kvSet`), que o `Store` do web e o
+  `SqliteStore` do iOS cumprem; a configuração do provedor do web foi para `web/src/ui/provider-config.ts`.
+  O iOS usa o mesmo `Agent`, o mesmo intérprete local, as mesmas ferramentas e propostas com versão.
+- **Respostas em cartão** (`Reply.card`, todo número do motor): `livre` (valor, por dia, dia mais
+  apertado, saldo, saídas até ele, margem, a estimativa do dia a dia só como fonte), `registro`
+  (Confirmar, Editar e Cancelar; o efeito no livre calculado antes do sim num rascunho que não grava),
+  `compra` (porta do simulador: `simulatePurchase`, veredito, parcela, menor saldo de 7 meses com e
+  sem a compra, "Abrir no simulador"), `metas` (`goalsStatus`, o mesmo selo de Planejar, agora no
+  motor) e `subiram` (categoria a categoria contra o mês anterior até o mesmo dia; antes do dia 7,
+  o mês que acabou inteiro contra o anterior). Ferramentas novas: `metas`, `gastos_que_subiram`,
+  `avisar_categoria`; `quando_posso_comprar` aceita parcelas e cartão.
+- **Registro sempre com o sim no iPhone:** opção `confirmarLancamentos` do agente. "Gastei 35,90 na
+  farmácia" vira proposta; o web continua gravando direto o pedido explícito (com Desfazer). A
+  compra no cartão pelo chat passou a usar a fatura pelo fechamento (`resolveInvoice`), o mesmo
+  caminho do formulário; "Editar" abre o "+" preenchido (valor, descrição, categoria, conta ou
+  cartão, parcelas, data).
+- **"Avisar aos 80%"** (`web/src/domain/watches.ts`): é o acompanhamento de categoria do Android
+  (`WatchRules.CATEGORY`: tipo `categoria`, alvo = categoria, valor = 80% do limite do mês), então
+  vai e volta no backup. Sem limite, o botão vira "Definir limite". Quando passa, aparece em "Para
+  você saber" no Início e volta a cada mês; a lista com "Desligar" fica em Planejar › Orçamento.
+  Pergunta ("pode me avisar…?") não cria: oferece o botão.
+- **Cinco provedores** (`ios/src/data/ai-keys.ts`): uma chave por provedor no Keychain
+  (`expo-secure-store`, só com o aparelho desbloqueado, fora do backup), o modelo gratuito do
+  Android, a ordem do Android, 50 s por provedor e, sem resposta, desiste em vez de tentar os
+  outros (porta do `AiRouter`: `routedProvider` em `provider.ts`); cota esgotada pula o provedor até
+  o dia seguinte. Perfil › Intelligence: salvar, testar e remover cada chave. Prompt sem valores (D4).
+- **Tela** (`(tabs)/intelligence.tsx`, cartões em `src/components/intelligence.tsx`): tela vazia com a
+  esfera, a data, as cinco sugestões do design e "Nada é gravado sem a sua confirmação"; a pergunta
+  em balão, "Calculando com os seus dados…" enquanto calcula, a resposta em cartão; composer de vidro
+  fixo acima da barra (sobe com o teclado; ditado pelo microfone do teclado); "Nova"; a linha de
+  status do provedor; fontes que abrem o lançamento, a fatura, o dia no Fluxo, Metas ou Orçamento;
+  "Ver a conta" com origem, período, ferramenta e quem interpretou; Desfazer na própria resposta (o
+  aviso de Desfazer global não aparece para o que o chat gravou). "Sei sobre você" (`memoria.tsx`)
+  lista e exclui o que foi pedido para lembrar. Com "Ocultar valores", o texto também esconde os reais.
+- **Fica para depois:** o roteiro de negociação e o "Ensaiar a ligação" do Android; o cartão de
+  "Avisar aos 80%" não aparece no web (lá a resposta é o texto); transferência pelo chat; o botão de
+  microfone próprio (Fase 11, módulo nativo); a categoria de "almoço" cai em Outros (o classificador
+  do importador não conhece; mudar ali mexe nos golden).
 
 ### Fase 10 · Perfil, segurança e notificações — M
 
