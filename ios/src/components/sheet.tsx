@@ -16,11 +16,15 @@ const EXIT_MS = 200
 const ENTER_OFFSET = 16
 const settle = { mass: 0.72, damping: 25, stiffness: 360, overshootClamping: true }
 
-export function Sheet({ title, size, children, keyboardFocused = false }: {
+export function Sheet({ title, size, children, keyboardFocused = false, footer, header }: {
   title: string
   size: 'medium' | 'large'
   children: ReactNode
   keyboardFocused?: boolean
+  /** Fica fixo embaixo, fora da rolagem (o teclado de valor e o salvar do "+"). */
+  footer?: ReactNode
+  /** Fica fixo logo abaixo do título, fora da rolagem. */
+  header?: ReactNode
 }) {
   const { colors, reducedMotion } = useTheme()
   const { height } = useWindowDimensions()
@@ -129,12 +133,18 @@ export function Sheet({ title, size, children, keyboardFocused = false }: {
               <IconButton label="Fechar" icon={icons.close} onPress={close} />
             </View>
           </GestureDetector>
+          {header ? <View style={{ paddingHorizontal: space.screen, paddingTop: 8 }}>{header}</View> : null}
           <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} automaticallyAdjustKeyboardInsets
             contentInsetAdjustmentBehavior="never"
-            contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 12) + 12, gap: space.gap }}>
+            contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: 6, paddingBottom: footer ? 12 : Math.max(insets.bottom, 12) + 12, gap: space.gap }}>
             {children}
           </ScrollView>
+          {footer ? (
+            <View style={{ paddingHorizontal: space.screen, paddingTop: 8, paddingBottom: keyboardFocused ? 8 : Math.max(insets.bottom, 12), gap: 10 }}>
+              {footer}
+            </View>
+          ) : null}
         </GlassSurface>
       </Animated.View>
     </View>

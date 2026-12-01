@@ -1,18 +1,22 @@
 /**
- * Novo lançamento (Fase 6): saída, entrada e transferência, pelo teclado de valor ou por uma
- * frase ("35,90 de farmácia hoje no pix", intérprete local, sem rede). Cartão de 1 a 24 parcelas
- * com a primeira e a última fatura; Repetir (todo mês ou por alguns meses); "vou pagar" vira
- * conta a pagar. O efeito no livre aparece antes do sim. Também abre para Editar e Duplicar
- * (`editar` / `duplicar` + `mes`), com a conta já escolhida (`conta`) e com a compra do simulador
- * (`valor`, `descricao`, `parcelas`, `data`), que só grava no sim do botão de salvar.
+ * Novo lançamento no jeito do formulário do Android: tipo no topo com o indicador que desliza,
+ * valor grande no centro com o teclado de valor fixo embaixo, faixa horizontal de categorias com
+ * ícone, "Pix ou débito · Cartão" com a barra de parcelas (1 a 24; devagar de uma em uma, rápido
+ * pelas quantidades comuns) e pílulas que abrem um painel pequeno (data, conta, descrição,
+ * repetir, situação). O efeito no livre aparece antes do sim.
+ *
+ * "Escrever ou ditar" abre a tela da bolha (`EntryPlayground`): a frase vira os mesmos campos,
+ * e Salvar de lá grava pelo mesmo caminho; Ajustar traz os campos para cá. O toque longo no "+"
+ * abre direto nela (`modo=dizer`). Também abre para Editar e Duplicar (`editar` / `duplicar` +
+ * `mes`), com a conta já escolhida (`conta`) e com a compra do simulador (`valor`, `descricao`,
+ * `parcelas`, `data`), que só grava no sim do botão de salvar.
  */
 import { router, useLocalSearchParams } from 'expo-router'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Keyboard, StyleSheet, View } from 'react-native'
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
 
-import { dateIn, parseEntryPhrase } from '@agent/interpret'
-import { addBill, addCardPurchase, addEntry, editEntry } from '@data/commands'
-import type { Draft } from '@data/draft'
+import { dateIn } from '@agent/interpret'
 import { addDays, dm, dmy, fullDate, isValidDate, ymAdd, ymLong, ymOf, type ISODate, type YM } from '@domain/civil'
 import { brl, count } from '@domain/money'
 import { isRecurringSeries, type EditScope } from '@domain/series'
@@ -22,24 +26,26 @@ import { outsideFree, resolveInvoice, wallet } from '@domain/wallet'
 
 import { applyAmountKey } from '@/components/amount-entry'
 import { AmountKeys } from '@/components/amount-keys'
-import { Button, HeroAmount, IconButton, icons, Panel, TextAction, Txt } from '@/components/base'
+import { Button, IconButton, icons, Txt } from '@/components/base'
 import { Choices } from '@/components/controls'
+import { AmountDisplay, CategoryStrip, EntryPill, entryIcons, OptionRows, ParcelSlider, PhrasePill, PillPanel, Segmented } from '@/components/entry'
+import { EntryPlayground } from '@/components/entry-playground'
 import { Field, Notice } from '@/components/form'
 import { Sheet } from '@/components/sheet'
 import { FreeEffect, useWrite } from '@/components/wallet'
 import { useApp } from '@/state/app'
+import {
+  canRepeatEntry, categoriesByRecentUse, entryName, entryRun, isCardEntry, KINDS, MAX_PARCELS, REPEAT, saveVerb,
+  type EntryAccounts, type EntryFields, type Kind,
+} from '@/state/entry'
 import { useToday } from '@/state/finance'
 
-const KINDS = ['Saída', 'Entrada', 'Transferência'] as const
-type Kind = (typeof KINDS)[number]
-const DATE_MODES = ['Hoje', 'Ontem', 'Outra data'] as const
-const REPEAT = ['Uma vez', 'Todo mês', 'Por alguns meses'] as const
-const QUICK_PARCELS = [1, 2, 3, 6, 10, 12, 24]
-const MAX_PARCELS = 24
+const PAY = ['Pix ou débito', 'Cartão'] as const
 const SCOPES = ['Só esta', 'Esta e as próximas'] as const
-const INCOME_CATEGORY = 'Renda'
 /** Compra vinda do simulador sem categoria sugerida pelo nome (a mesma do simulador do Android). */
 const PURCHASE_CATEGORY = 'Compras'
+
+type PanelName = 'data' | 'conta' | 'para' | 'descricao' | 'repetir' | 'situacao' | 'alcance'
 
 const kindOf = (t: Transacao): Kind => (t.tipo === TIPO.Receita ? 'Entrada' : t.tipo === TIPO.Transferencia ? 'Transferência' : 'Saída')
 const stripParcel = (text: string) => text.replace(/\s·\sparcela\s\d+\/\d+$/, '')
@@ -48,24 +54,25 @@ interface Initial {
   mode: 'novo' | 'editar' | 'duplicar'
   stored: Transacao | null
   month: YM | null
-  kind: Kind
-  cents: number
-  descricao: string
-  categoria: string | null
-  pagoCom: string
-  destino: string
-  parcelas: number
-  data: ISODate
+  fields: EntryFields
+  categoriaKnown: boolean
+  /** A conta à vista padrão, para voltar a ela ao sair do cartão. */
+  account: string
 }
 
-type Params = { editar?: string; duplicar?: string; mes?: string; conta?: string; valor?: string; descricao?: string; parcelas?: string; data?: string }
+type Params = { editar?: string; duplicar?: string; mes?: string; conta?: string; valor?: string; descricao?: string; parcelas?: string; data?: string; modo?: string }
 
 function initialFrom(s: Snapshot, today: ISODate, p: Params): Initial {
   const { contas, cartoes } = accountChoices(s)
   const spendable = contas.filter((n) => !wallet(s).contas.find((c) => c.nome === n && outsideFree(c.tipo)))
-  const first = p.conta && [...contas, ...cartoes].includes(p.conta) ? p.conta : spendable[0] ?? contas[0] ?? 'Conta principal'
+  const account = spendable[0] ?? contas[0] ?? 'Conta principal'
+  const first = p.conta && [...contas, ...cartoes].includes(p.conta) ? p.conta : account
   const other = contas.find((n) => n !== first) ?? ''
-  const base: Initial = { mode: 'novo', stored: null, month: null, kind: 'Saída', cents: 0, descricao: '', categoria: null, pagoCom: first, destino: other, parcelas: 1, data: today }
+  const fields: EntryFields = {
+    kind: 'Saída', cents: 0, descricao: '', categoria: CATEGORIAS[0], pagoCom: first, destino: other,
+    parcelas: 1, data: today, repeat: 'Uma vez', months: 3, later: false,
+  }
+  const base: Initial = { mode: 'novo', stored: null, month: null, fields, categoriaKnown: false, account }
   const id = Number(p.editar ?? p.duplicar)
   const stored = Number.isFinite(id) ? s.transacoes.find((t) => t.id === id) ?? null : null
   if (!stored) return presetFrom(s, today, base, p)
@@ -74,12 +81,15 @@ function initialFrom(s: Snapshot, today: ISODate, p: Params): Initial {
   const card = t.faturaId != null
   const total = card ? t.parcelasTotal ?? 1 : 1
   return {
-    mode: p.editar ? 'editar' : 'duplicar', stored, month, kind: kindOf(t),
-    cents: p.duplicar && card ? t.valorCentavos * total : t.valorCentavos,
-    descricao: p.duplicar ? stripParcel(t.descricao) : t.descricao,
-    categoria: t.tipo === TIPO.Gasto ? t.categoria : null,
-    pagoCom: t.contaOrigem, destino: t.contaDestino ?? other, parcelas: p.duplicar ? total : 1,
-    data: p.editar ? t.data : today,
+    ...base, mode: p.editar ? 'editar' : 'duplicar', stored, month, categoriaKnown: t.tipo === TIPO.Gasto,
+    fields: {
+      ...fields, kind: kindOf(t),
+      cents: p.duplicar && card ? t.valorCentavos * total : t.valorCentavos,
+      descricao: p.duplicar ? stripParcel(t.descricao) : t.descricao,
+      categoria: t.tipo === TIPO.Gasto ? t.categoria : CATEGORIAS[0],
+      pagoCom: t.contaOrigem, destino: t.contaDestino ?? other, parcelas: p.duplicar ? total : 1,
+      data: p.editar ? t.data : today,
+    },
   }
 }
 
@@ -90,10 +100,22 @@ function presetFrom(s: Snapshot, today: ISODate, base: Initial, p: Params): Init
   const descricao = p.descricao?.trim() ?? ''
   const parcelas = Number(p.parcelas)
   return {
-    ...base, cents, descricao, categoria: (descricao ? suggestCategory(s, descricao)?.categoria : null) ?? PURCHASE_CATEGORY,
-    parcelas: Number.isInteger(parcelas) && parcelas >= 1 ? Math.min(MAX_PARCELS, parcelas) : 1,
-    data: isValidDate(p.data) && p.data >= today ? p.data : today,
+    ...base, categoriaKnown: true,
+    fields: {
+      ...base.fields, cents, descricao,
+      categoria: (descricao ? suggestCategory(s, descricao)?.categoria : null) ?? PURCHASE_CATEGORY,
+      parcelas: Number.isInteger(parcelas) && parcelas >= 1 ? Math.min(MAX_PARCELS, parcelas) : 1,
+      data: isValidDate(p.data) && p.data >= today ? p.data : today,
+    },
   }
+}
+
+function dateLabel(d: ISODate | null, today: ISODate): string {
+  if (!d) return 'Data'
+  if (d === today) return 'Hoje'
+  if (d === addDays(today, -1)) return 'Ontem'
+  if (d === addDays(today, 1)) return 'Amanhã'
+  return d.slice(0, 4) === today.slice(0, 4) ? dm(d) : dmy(d)
 }
 
 export default function Lancar() {
@@ -103,223 +125,260 @@ export default function Lancar() {
   // O formulário começa do registro uma vez; gravar fecha a folha.
   const [init] = useState(() => initialFrom(snapshot, today, params))
   const editing = init.mode === 'editar'
-  const { contas, cartoes } = useMemo(() => accountChoices(snapshot), [snapshot])
+  const accounts: EntryAccounts = useMemo(() => accountChoices(snapshot), [snapshot])
+  const { contas, cartoes } = accounts
+  const categories = useMemo(() => categoriesByRecentUse(snapshot), [snapshot])
   const series = !!init.stored && isRecurringSeries(init.stored)
   const editingCard = editing && init.stored?.faturaId != null
 
-  const [kind, setKind] = useState<Kind>(init.kind)
-  const [cents, setCents] = useState(init.cents)
-  const [editAmount, setEditAmount] = useState(init.cents === 0)
-  const [descricao, setDescricao] = useState(init.descricao)
-  const [categoria, setCategoria] = useState<string>(init.categoria ?? CATEGORIAS[0])
-  const [categoriaHint, setCategoriaHint] = useState<string | null>(null)
-  const [categoriaTouched, setCategoriaTouched] = useState(init.categoria != null)
-  const [pagoCom, setPagoCom] = useState(init.pagoCom)
-  const [destino, setDestino] = useState(init.destino)
-  const [parcelas, setParcelas] = useState(init.parcelas)
-  const [dateMode, setDateMode] = useState<(typeof DATE_MODES)[number]>(init.data === today ? 'Hoje' : init.data === addDays(today, -1) ? 'Ontem' : 'Outra data')
-  const [otherDate, setOtherDate] = useState(init.data === today || init.data === addDays(today, -1) ? '' : dm(init.data) + '/' + init.data.slice(0, 4))
-  const [repeat, setRepeat] = useState<(typeof REPEAT)[number]>('Uma vez')
-  const [months, setMonths] = useState(3)
-  const [later, setLater] = useState(false)
+  const [f, setF] = useState<EntryFields>(init.fields)
+  const set = (patch: Partial<EntryFields>) => setF((prev) => ({ ...prev, ...patch }))
+  const [keypad, setKeypad] = useState(init.fields.cents === 0)
+  const [panel, setPanel] = useState<PanelName | null>(null)
+  const [touched, setTouched] = useState(init.categoriaKnown)
+  const [hint, setHint] = useState<string | null>(null)
+  const [otherDate, setOtherDate] = useState('')
   const [scope, setScope] = useState<(typeof SCOPES)[number]>('Só esta')
-  const [phrase, setPhrase] = useState('')
-  const [phraseNote, setPhraseNote] = useState<string | null>(null)
+  const [account, setAccount] = useState(cartoes.includes(init.fields.pagoCom) ? init.account : init.fields.pagoCom)
+  const [card, setCard] = useState(cartoes.includes(init.fields.pagoCom) ? init.fields.pagoCom : cartoes[0] ?? '')
+  const [playground, setPlayground] = useState(init.mode === 'novo' && params.modo === 'dizer')
   const [focused, setFocused] = useState(false)
   const { busy, error, write } = useWrite()
 
-  const isCard = kind === 'Saída' && cartoes.includes(pagoCom)
-  const data: ISODate | null = dateMode === 'Hoje' ? today : dateMode === 'Ontem' ? addDays(today, -1) : dateIn(otherDate, today)
-  const canRepeat = !editing && kind !== 'Transferência' && !isCard
-  const canLater = !editing && kind !== 'Transferência' && !isCard
-  const payOptions = kind === 'Saída' && !editing ? [...contas, ...cartoes] : editingCard ? [pagoCom] : contas
-  const fields = { onFocus: () => setFocused(true), onBlur: () => setFocused(false) }
+  const isCard = isCardEntry(f, accounts)
+  const canRepeat = canRepeatEntry(f, accounts, editing)
+  const canLater = canRepeat
+  const editScope: EditScope | null = series ? (scope === 'Só esta' ? 'so_esta' : 'esta_e_proximas') : null
+  const run = useMemo(
+    () => entryRun(f, accounts, editing && init.stored ? { stored: init.stored, month: init.month, scope: editScope } : null),
+    [f, accounts, editing, init, editScope],
+  )
+  const cardCycle = useMemo(() => {
+    if (!isCard || !f.data) return null
+    const first = resolveInvoice(snapshot, f.pagoCom, f.data, 0)
+    const last = f.parcelas > 1 ? resolveInvoice(snapshot, f.pagoCom, f.data, f.parcelas - 1) : first
+    return first && last ? { first: first.vencimento, last: last.vencimento } : null
+  }, [isCard, f.data, f.pagoCom, f.parcelas, snapshot])
 
+  const changeParcels = useCallback((n: number) => {
+    setF((prev) => ({ ...prev, parcelas: n }))
+    setKeypad(false)
+  }, [])
+  const closePanels = () => { setPanel(null); setKeypad(false); Keyboard.dismiss() }
+  const toggle = (name: PanelName) => { setKeypad(false); Keyboard.dismiss(); setPanel((p) => (p === name ? null : name)) }
+
+  const changeKind = (k: Kind) => {
+    setPanel(null)
+    const patch: Partial<EntryFields> = { kind: k }
+    if (k !== 'Saída' && cartoes.includes(f.pagoCom)) patch.pagoCom = account
+    const origin = patch.pagoCom ?? f.pagoCom
+    if (k === 'Transferência' && (!f.destino || f.destino === origin)) patch.destino = contas.find((n) => n !== origin) ?? ''
+    set(patch)
+  }
+  const changePay = (p: (typeof PAY)[number]) => {
+    setPanel(null); setKeypad(false)
+    set(p === 'Cartão' ? { pagoCom: card || cartoes[0], repeat: 'Uma vez', later: false } : { pagoCom: account, parcelas: 1 })
+  }
+  const pickAccount = (v: string) => {
+    if (cartoes.includes(v)) setCard(v)
+    else setAccount(v)
+    set({ pagoCom: v, destino: v === f.destino ? contas.find((n) => n !== v) ?? '' : f.destino })
+    setPanel(null)
+  }
+  const pickCategory = (cat: string) => { set({ categoria: cat }); setTouched(true); setHint(null); setKeypad(false); setPanel(null) }
   const changeDescricao = (text: string) => {
-    setDescricao(text)
-    if (categoriaTouched) return
+    set({ descricao: text })
+    if (touched) return
     const s = suggestCategory(snapshot, text)
     if (s) {
-      setCategoria(s.categoria)
-      setCategoriaHint(s.fonte === 'aprendida' ? 'Categoria da sua regra para este lugar.' : 'Categoria sugerida pelo nome.')
-    } else setCategoriaHint(null)
+      set({ descricao: text, categoria: s.categoria })
+      setHint(s.fonte === 'aprendida' ? 'Categoria da sua regra para este lugar.' : 'Categoria sugerida pelo nome.')
+    } else setHint(null)
   }
-
-  const fillFromPhrase = () => {
-    const p = parseEntryPhrase(phrase, { categorias: CATEGORIAS, contas, cartoes, metas: [] }, today)
-    const k: Kind = p.tipo === 'Receita' ? 'Entrada' : p.tipo === 'Transferencia' ? 'Transferência' : 'Saída'
-    setKind(k)
-    if (p.valorCentavos != null && p.valorCentavos > 0) { setCents(p.valorCentavos); setEditAmount(false) }
-    if (p.descricao) setDescricao(p.descricao)
-    const cat = p.categoria ?? (p.descricao ? suggestCategory(snapshot, p.descricao)?.categoria ?? null : null)
-    if (cat && k === 'Saída') { setCategoria(cat); setCategoriaTouched(true); setCategoriaHint(null) }
-    if (k === 'Saída' && p.noCartao && cartoes.length) {
-      setPagoCom(p.cartao ?? cartoes[0])
-      setParcelas(Math.min(MAX_PARCELS, Math.max(1, p.parcelas)))
-    } else if (p.conta) setPagoCom(p.conta)
-    if (p.data) {
-      if (p.data === today) setDateMode('Hoje')
-      else if (p.data === addDays(today, -1)) setDateMode('Ontem')
-      else { setDateMode('Outra data'); setOtherDate(`${dm(p.data)}/${p.data.slice(0, 4)}`) }
-    }
-    const missing = [p.valorCentavos == null ? 'o valor' : null, !p.descricao ? 'a descrição' : null].filter(Boolean)
-    setPhraseNote(missing.length ? `Preenchi o que entendi; falta ${missing.join(' e ')}. Confira antes de salvar.` : 'Preenchi os campos. Confira antes de salvar: nada foi gravado.')
-    Keyboard.dismiss()
+  const adjustFromPhrase = (fields: EntryFields) => {
+    setF(fields)
+    if (cartoes.includes(fields.pagoCom)) setCard(fields.pagoCom)
+    else setAccount(fields.pagoCom)
+    if (fields.kind === 'Saída') { setTouched(true); setHint(null) }
+    setOtherDate(fields.data && ![today, addDays(today, -1)].includes(fields.data) ? dmy(fields.data) : '')
+    setKeypad(fields.cents === 0)
+    setPanel(null)
+    setPlayground(false)
   }
-
-  const name = descricao.trim() || (kind === 'Entrada' ? 'Entrada' : kind === 'Transferência' ? 'Transferência' : categoria)
-  const run = useMemo((): ((d: Draft) => unknown) | null => {
-    if (cents <= 0 || !data) return null
-    if (editing && init.stored) {
-      const stored = init.stored
-      const change = { data, valorCentavos: cents, descricao: name, categoria: kind === 'Saída' ? categoria : stored.categoria, contaOrigem: pagoCom }
-      const editScope: EditScope | null = series ? (scope === 'Só esta' ? 'so_esta' : 'esta_e_proximas') : null
-      return (d: Draft) => editEntry(d, { id: stored.id, rev: stored.rev, month: init.month ?? undefined, scope: editScope, change })
-    }
-    if (isCard) return (d: Draft) => addCardPurchase(d, { data, descricao: name, valorCentavos: cents, categoria, cartao: pagoCom, parcelas })
-    if (later && canLater) {
-      return (d: Draft) => addBill(d, { nome: name, valorCentavos: cents, vencimento: data, tipo: kind === 'Entrada' ? 'a_receber' : 'a_pagar', recorrente: repeat === 'Todo mês' })
-    }
-    const recorrente = canRepeat && repeat !== 'Uma vez'
-    const recorrenteAte = recorrente && repeat === 'Por alguns meses' ? ymAdd(ymOf(data), months - 1) : null
-    const tipo = kind === 'Entrada' ? TIPO.Receita : kind === 'Transferência' ? TIPO.Transferencia : TIPO.Gasto
-    return (d: Draft) => addEntry(d, {
-      tipo, data, descricao: name, valorCentavos: cents, categoria: kind === 'Entrada' ? INCOME_CATEGORY : kind === 'Transferência' ? 'Transferência' : categoria,
-      conta: pagoCom, contaDestino: kind === 'Transferência' ? destino : null, recorrente, recorrenteAte,
+  const save = (fields: EntryFields, r: typeof run) => {
+    if (!r) return
+    void write({
+      tipo: editing ? 'editar_lancamento' : isCardEntry(fields, accounts) ? 'compra_cartao' : 'lancamento',
+      resumo: `${entryName(fields)}: ${brl(fields.cents)}`, run: r,
     })
-  }, [cents, data, editing, init, name, kind, categoria, pagoCom, series, scope, isCard, parcelas, later, canLater, repeat, canRepeat, months, destino])
+  }
 
-  const cardCycle = useMemo(() => {
-    if (!isCard || !data) return null
-    const first = resolveInvoice(snapshot, pagoCom, data, 0)
-    const last = parcelas > 1 ? resolveInvoice(snapshot, pagoCom, data, parcelas - 1) : first
-    return first && last ? { first: first.vencimento, last: last.vencimento } : null
-  }, [isCard, data, snapshot, pagoCom, parcelas])
-
-  const verb = editing ? 'Salvar alteração' : later && canLater ? (kind === 'Entrada' ? 'Salvar a receber' : 'Salvar conta a pagar') : isCard && parcelas > 1 ? `Salvar compra em ${parcelas}x` : `Salvar ${kind.toLowerCase()}`
+  const verb = saveVerb(f, accounts, editing)
   const title = editing ? 'Editar lançamento' : init.mode === 'duplicar' ? 'Duplicar lançamento' : 'Novo lançamento'
+  const payOptions = editingCard ? [f.pagoCom] : isCard ? cartoes : contas.length ? contas : ['Conta principal']
+  const help = isCard && f.parcelas > 1 && f.cents > 0 ? `${f.parcelas}× de ${brl(Math.trunc(f.cents / f.parcelas))}`
+    : keypad && f.cents === 0 ? 'Toque nos números abaixo' : !keypad ? 'Toque para editar o valor' : ''
+  const repeatLabel = f.repeat === 'Uma vez' ? 'Só desta vez' : f.repeat === 'Todo mês' ? 'Todo mês' : `Por ${count(f.months, 'mês', 'meses')}`
+  const laterLabels = f.kind === 'Entrada' ? (['Já entrou', 'Vou receber'] as const) : (['Já saiu', 'Vou pagar'] as const)
+  const missingDest = f.kind === 'Transferência' && !f.destino
 
   return (
-    <Sheet title={title} size="large" keyboardFocused={focused}>
-      {!editing ? (
-        <>
-          <Choices label="Tipo" options={KINDS} selected={kind} onChange={(k) => { setKind(k); if (k !== 'Saída' && cartoes.includes(pagoCom)) setPagoCom(contas[0] ?? '') }} segmented />
-          {init.mode === 'novo' ? (
-            <Panel style={{ gap: 8 }}>
-              <Field label="Escrever numa frase" value={phrase} onChangeText={setPhrase} placeholder="Ex.: 35,90 de farmácia hoje no pix" returnKeyType="done" {...fields} />
-              <TextAction label="Preencher com a frase" onPress={fillFromPhrase} />
-              {phraseNote ? <Txt t="small" color="textSecondary">{phraseNote}</Txt> : null}
-            </Panel>
-          ) : null}
-        </>
-      ) : null}
-
-      <Panel style={{ gap: 4 }}>
-        <View style={styles.between}>
-          <View style={{ flex: 1 }}>
-            <Txt t="label" color="textSecondary">{isCard && parcelas > 1 ? 'VALOR TOTAL DA COMPRA' : 'VALOR'}</Txt>
-            <HeroAmount cents={cents} color={kind === 'Entrada' ? 'income' : 'textPrimary'} />
-          </View>
-          <TextAction label={editAmount ? 'Concluir valor' : 'Editar valor'} onPress={() => { Keyboard.dismiss(); setEditAmount(!editAmount) }} />
-        </View>
-        {editAmount ? <AmountKeys onKey={(key) => setCents((value) => applyAmountKey(value, key))} /> : null}
-      </Panel>
-
-      <Panel style={{ gap: 10 }}>
-        <Field label="Descrição" value={descricao} onChangeText={changeDescricao} placeholder={kind === 'Entrada' ? 'Ex.: Freela' : 'Ex.: Uber'} returnKeyType="done" {...fields} />
-        {kind === 'Saída' ? (
-          <Group title="Categoria" hint={categoriaHint}>
-            <Choices label="Categoria" options={CATEGORIAS} selected={categoria} onChange={(c) => { setCategoria(c); setCategoriaTouched(true); setCategoriaHint(null) }} />
-          </Group>
-        ) : null}
-        <Group title={kind === 'Saída' ? 'Pago com' : kind === 'Entrada' ? 'Entrou em' : 'De'}>
-          <Choices label={kind === 'Saída' ? 'Pago com' : kind === 'Entrada' ? 'Conta' : 'Conta de origem'} options={payOptions.length ? payOptions : ['Conta principal']}
-            selected={pagoCom} onChange={(v) => { setPagoCom(v); if (v === destino) setDestino(contas.find((c) => c !== v) ?? '') }} />
-        </Group>
-        {kind === 'Transferência' ? (
-          <Group title="Para">
-            <Choices label="Conta de destino" options={contas.filter((c) => c !== pagoCom)} selected={destino} onChange={setDestino} />
-            {contas.length < 2 ? <Txt t="small" color="textSecondary">Cadastre outra conta na Carteira para transferir.</Txt> : null}
-          </Group>
-        ) : null}
-        {isCard && !editing ? (
-          <Group title="Parcelas">
-            <View style={styles.stepper}>
-              <IconButton label="Uma parcela a menos" icon={icons.down} onPress={() => setParcelas((n) => Math.max(1, n - 1))} />
-              <Txt t="subtitle" accessibilityLiveRegion="polite" style={{ minWidth: 92, textAlign: 'center' }}>{parcelas === 1 ? 'À vista' : `${parcelas}x`}</Txt>
-              <IconButton label="Uma parcela a mais" icon={icons.up} onPress={() => setParcelas((n) => Math.min(MAX_PARCELS, n + 1))} />
+    <View style={{ flex: 1 }}>
+      <Sheet title={title} size="large" keyboardFocused={focused}
+        header={!editing ? <Segmented label="Tipo" options={KINDS} selected={f.kind} onChange={changeKind} /> : null}
+        footer={(
+          <>
+            {keypad && !focused ? (
+              <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
+                <AmountKeys onKey={(key) => set({ cents: applyAmountKey(f.cents, key) })} />
+              </Animated.View>
+            ) : null}
+            {error ? <Notice text={error} /> : null}
+            <View style={styles.footerRow}>
+              {keypad ? <IconButton label="Concluir valor" icon={icons.check} onPress={() => setKeypad(false)} /> : null}
+              <View style={{ flex: 1 }}>
+                <Button primary label={f.cents > 0 ? `${verb} · ${brl(f.cents)}` : verb} disabled={busy || !run}
+                  onPress={() => save(f, run)} />
+              </View>
             </View>
-            <Choices label="Parcelas rápidas" options={QUICK_PARCELS.map((n) => (n === 1 ? 'À vista' : `${n}x`))}
-              selected={parcelas === 1 ? 'À vista' : `${parcelas}x`} onChange={(v) => setParcelas(v === 'À vista' ? 1 : Number(v.replace('x', '')))} />
-            {cents > 0 ? (
-              <Txt t="small" color="textSecondary" financial>
-                {parcelas > 1 ? `${parcelas}x de ${brl(Math.trunc(cents / parcelas))}${cents % parcelas ? ' (a diferença de centavos vai nas primeiras)' : ''}. ` : ''}
-                {cardCycle ? (parcelas > 1 ? `Primeira fatura vence ${dmy(cardCycle.first)}, última ${dmy(cardCycle.last)}.` : `Entra na fatura que vence ${dmy(cardCycle.first)}.`) : ''}
-              </Txt>
-            ) : null}
-            {!cardCycle ? (
-              <TextAction label={`Informar o fechamento e o vencimento do ${pagoCom}`} onPress={() => router.push({ pathname: '/editar-cartao', params: { nome: pagoCom } })} />
-            ) : null}
-          </Group>
+          </>
+        )}>
+        {init.mode === 'novo' ? <PhrasePill onPress={() => { closePanels(); setPlayground(true) }} /> : null}
+        {editing ? (
+          <Txt t="small" color="textSecondary">
+            {editingCard ? 'Compra no cartão: a fatura e as parcelas continuam as mesmas.' : series && init.month ? `Repetição de ${ymLong(init.month)}.` : `${f.kind} de ${fullDate(f.data ?? today)}.`}
+          </Txt>
         ) : null}
-        <Group title="Data">
-          <Choices label="Data" options={DATE_MODES} selected={dateMode} onChange={setDateMode} />
-          {dateMode === 'Outra data' ? (
-            <Field label="Dia (dd/mm ou dd/mm/aaaa)" value={otherDate} onChangeText={setOtherDate} placeholder="Ex.: 12/11" keyboardType="numbers-and-punctuation" returnKeyType="done" {...fields} />
+
+        <AmountDisplay cents={f.cents} color={f.kind === 'Entrada' ? 'income' : f.kind === 'Transferência' ? 'iris' : 'textPrimary'}
+          help={help} accent={isCard && f.parcelas > 1 && f.cents > 0}
+          onPress={() => { Keyboard.dismiss(); setPanel(null); setKeypad((k) => !k) }} />
+
+        {f.kind === 'Saída' ? (
+          <View style={{ gap: 4 }}>
+            <CategoryStrip categories={categories.includes(f.categoria) ? categories : [f.categoria, ...categories]} selected={f.categoria} onSelect={pickCategory} />
+            {hint ? <Txt t="small" color="textMuted">{hint}</Txt> : null}
+          </View>
+        ) : null}
+
+        {f.kind === 'Saída' && cartoes.length > 0 && !editing ? (
+          <Segmented label="Forma de pagamento" options={PAY} selected={isCard ? 'Cartão' : 'Pix ou débito'} onChange={changePay} height={42} />
+        ) : null}
+
+        {isCard && !editing ? (
+          <ParcelSlider value={f.parcelas} totalCents={f.cents}
+            onChange={changeParcels}
+            line={cardCycle ? (f.parcelas > 1 ? `Primeira fatura vence ${dmy(cardCycle.first)}, última ${dmy(cardCycle.last)}.` : `Entra na fatura que vence ${dmy(cardCycle.first)}.`) : null}
+            lineAction={!cardCycle ? { label: `Informar o fechamento e o vencimento do ${f.pagoCom}`, onPress: () => router.push({ pathname: '/editar-cartao', params: { nome: f.pagoCom } }) } : undefined} />
+        ) : null}
+
+        <View style={styles.pills}>
+          <EntryPill icon={entryIcons.calendar} label="Data" text={dateLabel(f.data, today)} placeholder={!f.data} active={panel === 'data'} onPress={() => toggle('data')} />
+          <EntryPill icon={isCard ? entryIcons.card : entryIcons.wallet} active={panel === 'conta'}
+            label={f.kind === 'Saída' ? (isCard ? 'Cartão' : 'Pago com') : f.kind === 'Entrada' ? 'Entrou em' : 'Conta de origem'}
+            text={f.kind === 'Transferência' ? `De ${f.pagoCom}` : f.pagoCom} onPress={() => (editingCard ? undefined : toggle('conta'))} />
+          {f.kind === 'Transferência' ? (
+            <EntryPill icon={entryIcons.arrow} label="Conta de destino" text={f.destino ? `Para ${f.destino}` : 'Para qual conta'} placeholder={!f.destino}
+              active={panel === 'para'} onPress={() => toggle('para')} />
           ) : null}
-          {data ? <Txt t="small" color="textSecondary">{fullDate(data)}</Txt> : <Txt t="small" color="error">Digite um dia válido.</Txt>}
-        </Group>
-        {canLater ? (
-          <Group title={kind === 'Entrada' ? 'Já entrou?' : 'Já saiu da conta?'}>
-            <Choices label="Situação" options={kind === 'Entrada' ? ['Já entrou', 'Vou receber'] : ['Já saiu', 'Vou pagar']}
-              selected={later ? (kind === 'Entrada' ? 'Vou receber' : 'Vou pagar') : kind === 'Entrada' ? 'Já entrou' : 'Já saiu'}
-              onChange={(v) => setLater(v === 'Vou pagar' || v === 'Vou receber')} segmented />
-            {later ? <Txt t="small" color="textSecondary">Vira conta {kind === 'Entrada' ? 'a receber' : 'a pagar'} com vencimento no dia escolhido; você confirma quando {kind === 'Entrada' ? 'receber' : 'pagar'}.</Txt> : null}
-          </Group>
+          <EntryPill icon={entryIcons.text} label="Descrição" text={f.descricao.trim() || 'Descrição'} placeholder={!f.descricao.trim()}
+            active={panel === 'descricao'} onPress={() => toggle('descricao')} />
+          {canRepeat ? (
+            <EntryPill icon={entryIcons.repeat} label="Repetir" text={repeatLabel} placeholder={f.repeat === 'Uma vez'}
+              active={panel === 'repetir' || f.repeat !== 'Uma vez'} onPress={() => toggle('repetir')} />
+          ) : null}
+          {canLater ? (
+            <EntryPill icon={entryIcons.clock} label="Situação" text={f.later ? laterLabels[1] : laterLabels[0]}
+              active={panel === 'situacao' || f.later} onPress={() => toggle('situacao')} />
+          ) : null}
+          {editing && series ? (
+            <EntryPill icon={entryIcons.scope} label="Vale para" text={scope} active={panel === 'alcance'} onPress={() => toggle('alcance')} />
+          ) : null}
+        </View>
+
+        {panel === 'data' ? (
+          <PillPanel title="Data">
+            <Choices label="Data" options={['Hoje', 'Ontem', 'Outra data'] as const}
+              selected={f.data === today && !otherDate ? 'Hoje' : f.data === addDays(today, -1) && !otherDate ? 'Ontem' : 'Outra data'}
+              onChange={(v) => {
+                if (v === 'Outra data') { setOtherDate(f.data ? dmy(f.data) : ''); return }
+                setOtherDate(''); set({ data: v === 'Hoje' ? today : addDays(today, -1) }); setPanel(null)
+              }} />
+            {otherDate !== '' || ![today, addDays(today, -1)].includes(f.data ?? '') ? (
+              <Field label="Dia (dd/mm ou dd/mm/aaaa)" value={otherDate} placeholder="Ex.: 12/11" keyboardType="numbers-and-punctuation" returnKeyType="done"
+                onChangeText={(v) => { setOtherDate(v); set({ data: dateIn(v, today) }) }}
+                onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />
+            ) : null}
+            {f.data ? <Txt t="small" color="textSecondary">{fullDate(f.data)}</Txt> : <Txt t="small" color="error">Digite um dia válido.</Txt>}
+          </PillPanel>
         ) : null}
-        {canRepeat ? (
-          <Group title="Repetir">
-            <Choices label="Repetir" options={later ? REPEAT.slice(0, 2) : REPEAT} selected={later && repeat === 'Por alguns meses' ? 'Uma vez' : repeat} onChange={setRepeat} />
-            {repeat === 'Por alguns meses' && !later ? (
+        {panel === 'conta' ? (
+          <PillPanel title={isCard ? 'Cartão' : f.kind === 'Entrada' ? 'Entrou em' : f.kind === 'Transferência' ? 'Sai de' : 'Pago com'}>
+            <OptionRows options={payOptions} selected={f.pagoCom} icon={isCard ? entryIcons.card : entryIcons.wallet} onPick={pickAccount} />
+          </PillPanel>
+        ) : null}
+        {panel === 'para' ? (
+          <PillPanel title="Para">
+            {contas.filter((n) => n !== f.pagoCom).length ? (
+              <OptionRows options={contas.filter((n) => n !== f.pagoCom)} selected={f.destino} icon={entryIcons.wallet}
+                onPick={(v) => { set({ destino: v }); setPanel(null) }} />
+            ) : <Txt t="small" color="textSecondary">Cadastre outra conta na Carteira para transferir.</Txt>}
+          </PillPanel>
+        ) : null}
+        {panel === 'descricao' ? (
+          <PillPanel title="Descrição">
+            <Field label="O que foi" value={f.descricao} onChangeText={changeDescricao} placeholder={f.kind === 'Entrada' ? 'Ex.: Freela' : 'Ex.: Uber'}
+              returnKeyType="done" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />
+            {!f.descricao.trim() ? <Txt t="small" color="textMuted">Sem descrição, o lançamento leva o nome {f.kind === 'Saída' ? 'da categoria' : 'do tipo'}.</Txt> : null}
+          </PillPanel>
+        ) : null}
+        {panel === 'repetir' ? (
+          <PillPanel title="Repetir">
+            <Choices label="Repetir" options={f.later ? REPEAT.slice(0, 2) : REPEAT} selected={f.later && f.repeat === 'Por alguns meses' ? 'Uma vez' : f.repeat}
+              onChange={(v) => set({ repeat: v })} />
+            {f.repeat === 'Por alguns meses' && !f.later ? (
               <View style={styles.stepper}>
-                <IconButton label="Um mês a menos" icon={icons.down} onPress={() => setMonths((n) => Math.max(2, n - 1))} />
-                <Txt t="titleSmall" style={{ minWidth: 92, textAlign: 'center' }}>{count(months, 'mês', 'meses')}</Txt>
-                <IconButton label="Um mês a mais" icon={icons.up} onPress={() => setMonths((n) => Math.min(60, n + 1))} />
+                <IconButton label="Um mês a menos" icon={icons.down} onPress={() => set({ months: Math.max(2, f.months - 1) })} />
+                <Txt t="titleSmall" style={{ minWidth: 92, textAlign: 'center' }}>{count(f.months, 'mês', 'meses')}</Txt>
+                <IconButton label="Um mês a mais" icon={icons.up} onPress={() => set({ months: Math.min(60, f.months + 1) })} />
               </View>
             ) : null}
-            {repeat !== 'Uma vez' && data ? (
+            {f.repeat !== 'Uma vez' && f.data ? (
               <Txt t="small" color="textSecondary">
-                {repeat === 'Todo mês' ? `Todo mês, a partir de ${ymLong(ymOf(data))}.` : `De ${ymLong(ymOf(data))} a ${ymLong(ymAdd(ymOf(data), months - 1))}.`} Entra na previsão dos próximos meses.
+                {f.repeat === 'Todo mês' ? `Todo mês, a partir de ${ymLong(ymOf(f.data))}.` : `De ${ymLong(ymOf(f.data))} a ${ymLong(ymAdd(ymOf(f.data), f.months - 1))}.`} Entra na previsão dos próximos meses.
               </Txt>
             ) : null}
-          </Group>
+          </PillPanel>
         ) : null}
-        {editing && series ? (
-          <Group title="Vale para">
-            <Choices label="Alcance da mudança" options={SCOPES} selected={scope} onChange={setScope} segmented />
-          </Group>
+        {panel === 'situacao' ? (
+          <PillPanel title={f.kind === 'Entrada' ? 'Já entrou?' : 'Já saiu da conta?'}>
+            <Choices label="Situação" options={laterLabels} selected={f.later ? laterLabels[1] : laterLabels[0]} segmented
+              onChange={(v) => set({ later: v === laterLabels[1] })} />
+            {f.later ? <Txt t="small" color="textSecondary">Vira conta {f.kind === 'Entrada' ? 'a receber' : 'a pagar'} com vencimento no dia escolhido; você confirma quando {f.kind === 'Entrada' ? 'receber' : 'pagar'}.</Txt> : null}
+          </PillPanel>
         ) : null}
-      </Panel>
+        {panel === 'alcance' ? (
+          <PillPanel title="Vale para">
+            <Choices label="Alcance da mudança" options={SCOPES} selected={scope} onChange={(v) => { setScope(v); setPanel(null) }} segmented />
+          </PillPanel>
+        ) : null}
 
-      {run ? <FreeEffect run={run} /> : null}
-      {error ? <Notice text={error} /> : null}
-      <Button primary label={cents > 0 ? `${verb} · ${brl(cents)}` : verb} disabled={busy || !run || (kind === 'Transferência' && !destino)}
-        onPress={() => run && void write({ tipo: editing ? 'editar_lancamento' : isCard ? 'compra_cartao' : 'lancamento', resumo: `${name}: ${brl(cents)}`, run })} />
-    </Sheet>
-  )
-}
+        {missingDest ? <Notice tone="warn" text="Escolha a conta de destino da transferência." /> : null}
+        {run ? <FreeEffect run={run} /> : null}
+      </Sheet>
 
-function Group({ title, hint, children }: { title: string; hint?: string | null; children: React.ReactNode }) {
-  return (
-    <View style={{ gap: 6 }}>
-      <Txt t="smallStrong">{title}</Txt>
-      {children}
-      {hint ? <Txt t="small" color="textMuted">{hint}</Txt> : null}
+      {playground ? (
+        <EntryPlayground snapshot={snapshot} today={today} accounts={accounts} base={f} busy={busy} error={error}
+          onClose={() => (init.mode === 'novo' && params.modo === 'dizer' && f.cents === 0 ? router.back() : setPlayground(false))}
+          onAdjust={adjustFromPhrase}
+          onSave={(fields) => save(fields, entryRun(fields, accounts))} />
+      ) : null}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  footerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 })

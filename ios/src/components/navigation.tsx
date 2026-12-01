@@ -148,7 +148,9 @@ export function NavShell({ children, routes }: { children?: ReactNode; routes: r
             <MotionPressable accessibilityRole="button" feedback="medium"
               accessibilityLabel={action === 'lancar' ? 'Novo lançamento' : 'Simular compra'}
               style={[styles.context, { height: CONTEXT_SIZE }]}
-              onPress={() => router.push(action === 'lancar' ? '/lancar' : '/simular')}>
+              accessibilityHint={action === 'lancar' ? 'Toque longo para escrever ou ditar o lançamento' : undefined}
+              onPress={() => router.push(action === 'lancar' ? '/lancar' : '/simular')}
+              onLongPress={action === 'lancar' ? () => router.push({ pathname: '/lancar', params: { modo: 'dizer' } }) : undefined}>
               <Icon name={action === 'lancar' ? icons.plus : icons.calculator} size={22} color={colors.iris} />
             </MotionPressable>
           </GlassSurface>
