@@ -4,7 +4,7 @@
  */
 import { type ISODate, addDays, addMonths, ymAdd, ymAtDay, ymOf } from '../domain/civil'
 import { emptySnapshot, novaTransacao, type Snapshot } from '../domain/types'
-import { addBill, addCardPurchase, addEntry, contribute, payBill, saveAccount, saveCard, saveGoal } from './commands'
+import { addBill, addCardPurchase, addEntry, contribute, payBill, saveAccount, saveCard, saveGoal, saveSubscription } from './commands'
 import { Draft } from './draft'
 
 export function demoSnapshot(today: ISODate, now: number): Snapshot {
@@ -69,16 +69,31 @@ export function demoSnapshot(today: ISODate, now: number): Snapshot {
   addBill(d, { nome: 'Reembolso da viagem (Carla)', valorCentavos: 24_000, vencimento: addDays(today, 9), tipo: 'a_receber' })
 
   // Metas e dívida.
-  const reserva = saveGoal(d, { nome: 'Reserva de emergência', valorAlvoCentavos: 1_500_000, prazo: addMonths(today, 18) })
-  const viagem = saveGoal(d, { nome: 'Viagem', valorAlvoCentavos: 400_000, prazo: addMonths(today, 8) })
+  const reserva = saveGoal(d, { nome: 'Reserva de emergência', valorAlvoCentavos: 0, prazo: addMonths(today, 18), continua: true, aporteMensalCentavos: 40_000 })
+  const viagem = saveGoal(d, {
+    nome: 'Viagem', valorAlvoCentavos: 400_000, prazo: addMonths(today, 8),
+    itens: [
+      { id: 'demo-passagens', nome: 'Passagens', valorCentavos: 220_000, feito: false },
+      { id: 'demo-hotel', nome: 'Hotel', valorCentavos: 140_000, feito: false },
+      { id: 'demo-seguro', nome: 'Seguro viagem', valorCentavos: 40_000, feito: true },
+    ],
+  })
   contribute(d, reserva.id, 40_000, conta, addDays(today, -40))
   contribute(d, reserva.id, 40_000, conta, addDays(today, -10))
   contribute(d, viagem.id, 15_000, conta, addDays(today, -75))
   d.put('dividas', {
-    id: 0, nome: 'Empréstimo pessoal', valorOriginalCentavos: 600_000, valorAbertoCentavos: 327_600, taxaJurosMensalBasisPoints: 289, parcelasRestantes: 7,
+    id: 0, nome: 'Empréstimo pessoal', valorOriginalCentavos: 600_000, valorAbertoCentavos: 327_600, taxaJurosMensalBasisPoints: 389, parcelasRestantes: 7,
     valorParcelaCentavos: 46_800, parcelasTotais: 12, proximoVencimento: addDays(today, 14), diaVencimento: null, quitadaEm: null, ajustesVencimento: '', rev: 0,
   })
+  // Renda extra prevista (13º): a sugestão de antecipar parcelas do empréstimo caro usa ela.
+  addEntry(d, { tipo: 'Receita', data: addDays(today, 18), descricao: '13º salário', valorCentavos: 260_000, categoria: 'Renda', conta })
+  // Assinaturas: a Netflix aparece nas faturas; a academia teve o último uso marcado há tempo.
+  saveSubscription(d, { nome: 'Netflix', valorCentavos: 5_590 })
+  const gym = saveSubscription(d, { nome: 'Academia', valorCentavos: 9_990 })
+  d.put('assinaturas', { ...gym, ultimoUso: now - 62 * 86_400_000 })
+  saveSubscription(d, { nome: 'Spotify', valorCentavos: 2_190 })
   d.put('orcamentos', { id: `Alimentação|${ymOf(today)}`, categoria: 'Alimentação', mesReferencia: ymOf(today), limiteMensalCentavos: 110_000, rev: 0 })
+  d.put('orcamentos', { id: `Lazer|${ymOf(today)}`, categoria: 'Lazer', mesReferencia: ymOf(today), limiteMensalCentavos: 8_000, rev: 0 })
   d.put('orcamentos', { id: `Transporte|${ymOf(today)}`, categoria: 'Transporte', mesReferencia: ymOf(today), limiteMensalCentavos: 35_000, rev: 0 })
   return d.s
 }

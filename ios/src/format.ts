@@ -31,3 +31,16 @@ export function longToday(date: ISODate): string {
   const text = fullDate(date).replace(/ de \d{4}$/, '')
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
+
+/** "2,5 meses", "1 mês", "menos de um mês". */
+export function monthsText(n: number): string {
+  if (n < 1) return 'menos de um mês'
+  if (n === 1) return '1 mês'
+  return `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} meses`
+}
+
+/** "mai/27" a partir de "2027-05". */
+export function monthYear(ym: string): string {
+  const [y, m] = ym.split('-')
+  return `${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(m) - 1]}/${y.slice(2)}`
+}

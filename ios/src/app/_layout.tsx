@@ -54,6 +54,12 @@ function Gate() {
           <Stack.Screen name="conferir-saldo" options={sheetOptions} />
           <Stack.Screen name="editar-conta" options={sheetOptions} />
           <Stack.Screen name="editar-cartao" options={sheetOptions} />
+          <Stack.Screen name="limite" options={sheetOptions} />
+          <Stack.Screen name="assinatura" options={sheetOptions} />
+          <Stack.Screen name="meta" options={sheetOptions} />
+          <Stack.Screen name="guardar" options={sheetOptions} />
+          <Stack.Screen name="divida" options={sheetOptions} />
+          <Stack.Screen name="pagar-parcela" options={sheetOptions} />
         </Stack>
       ) : (
         <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', padding: 20 }}>

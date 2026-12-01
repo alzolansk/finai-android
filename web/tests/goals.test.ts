@@ -285,10 +285,11 @@ describe('antecipar parcelas com renda extra', () => {
     expect(o.savedCents).toBeGreaterThan(0)
     expect(o.amountCents).toBeLessThanOrEqual(100_000)
   })
-  it('usa a próxima renda extra lançada e não mexe no livre', () => {
+  it('usa a maior renda extra prevista (o 13º, não o reembolso pequeno) e não mexe no livre', () => {
     const s = snap((d) => {
       d.put('transacoes', novaTransacao({ data: '2026-01-05', descricao: 'Salário', valorCentavos: 500_000, categoria: 'Renda', contaOrigem: 'Nubank', tipo: 'Receita', recorrente: true, rendaPrincipal: true, diaRecorrencia: 5 }))
       d.put('transacoes', novaTransacao({ data: '2026-12-18', descricao: '13º salário', valorCentavos: 250_000, categoria: 'Renda', contaOrigem: 'Nubank', tipo: 'Receita', extra: true }))
+      d.put('contas', { id: 0, nome: 'Reembolso', valorCentavos: 24_000, vencimento: '2026-11-20', status: 'pendente', tipo: 'a_receber', recorrente: false, pagoEm: null, pagoDia: null, rev: 0 })
       d.put('dividas', { ...loan, id: 0, taxaJurosMensalBasisPoints: 500 })
       d.put('dividas', { ...loan, id: 0, nome: 'Barato' })
     })
@@ -300,6 +301,7 @@ describe('antecipar parcelas com renda extra', () => {
     // Recomendação: nada é gravado, o livre não muda.
     expect(s.transacoes).toHaveLength(2)
     expect(nextExtraIncome(s, '2026-12-18')).toBeNull()
+    expect(nextExtraIncome(s, '2026-11-01')!.cents).toBe(250_000)
   })
 })
 

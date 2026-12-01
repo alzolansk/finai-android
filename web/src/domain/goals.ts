@@ -292,19 +292,20 @@ export interface ExtraIncome { date: ISODate; descricao: string; cents: number }
 export const EXTRA_INCOME_HORIZON_DAYS = 120
 
 /**
- * A próxima renda extra lançada (13º, férias, restituição): entrada avulsa marcada como extra, ou
- * conta a receber, nos próximos 120 dias. A renda principal e o que se repete ficam fora.
+ * A maior renda extra prevista (13º, férias, restituição): entrada avulsa com data futura, ou
+ * conta a receber, nos próximos 120 dias. A renda principal e o que se repete ficam fora. Entre
+ * duas do mesmo valor, a mais próxima.
  */
 export function nextExtraIncome(s: Snapshot, today: ISODate): ExtraIncome | null {
   const until = toEpochDay(today) + EXTRA_INCOME_HORIZON_DAYS
   const inRange = (d: ISODate) => d > today && toEpochDay(d) <= until
   const list: ExtraIncome[] = [
-    ...s.transacoes.filter((t) => t.tipo === TIPO.Receita && t.extra && !t.recorrente && !t.rendaPrincipal && t.faturaId == null && inRange(t.data))
+    ...s.transacoes.filter((t) => t.tipo === TIPO.Receita && !t.recorrente && !t.rendaPrincipal && t.faturaId == null && inRange(t.data))
       .map((t) => ({ date: t.data, descricao: t.descricao, cents: t.valorCentavos })),
     ...s.contas.filter((c) => c.tipo === 'a_receber' && c.status !== 'pago' && !c.recorrente && inRange(c.vencimento))
       .map((c) => ({ date: c.vencimento, descricao: c.nome, cents: c.valorCentavos })),
   ].filter((x) => x.cents > 0)
-  return list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : b.cents - a.cents))[0] ?? null
+  return list.sort((a, b) => b.cents - a.cents || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))[0] ?? null
 }
 
 export interface PrepaySuggestion { extra: ExtraIncome; prepayment: Prepayment }

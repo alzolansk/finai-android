@@ -6,14 +6,16 @@ import { dmy, ymAdd, ymAtDay, ymLong, ymOf, type ISODate, type YM } from '@domai
 import { brl, count } from '@domain/money'
 import { flowCalendar, flowProjection, incomeCommitment } from '@domain/plan'
 
-import { Divider, EmptyState, IconButton, icons, MoneyRow, Panel, ProgressTrack, SectionHeader, Txt } from '@/components/base'
+import { Divider, EmptyState, IconButton, icons, MoneyRow, Panel, SectionHeader, TextAction, Txt } from '@/components/base'
 import { TabScreen } from '@/components/chrome'
 import { Choices } from '@/components/controls'
+import {
+  BudgetHeader, BudgetRow, CapacityPanel, ConflictCard, DebtPanel, GoalPanel, InstallmentRow, PrepayCard, Rows, SubscriptionRow,
+} from '@/components/goals'
 import { CommitmentPanel, DayDetail, MonthCalendar, StepProjection } from '@/components/plan'
-import { dateMark, movementRow } from '@/format'
+import { dateMark, monthYear, movementRow } from '@/format'
 import { useFinance, type Finance } from '@/state/finance'
-import { categoryStyle } from '@/theme/categories'
-import { useColors } from '@/theme/theme'
+import { keepConflict, moveDeadline, moveGoalUp, reopenGoal, repeatPreviousLimits, toggleItem, useBudget, useGoals } from '@/state/goals'
 
 const SECTIONS = ['Fluxo', 'Orçamento', 'Metas'] as const
 type Section = (typeof SECTIONS)[number]
@@ -30,7 +32,7 @@ function Planning({ initial }: { initial: Section }) {
   return (
     <TabScreen title="Planejar" actions={<IconButton label="Simular uma compra" icon={icons.calculator} onPress={() => router.push('/simular')} />}>
       <Choices label="Seção do planejamento" options={SECTIONS} selected={section} onChange={setSection} segmented />
-      {section === 'Fluxo' ? <Flow finance={f} /> : section === 'Orçamento' ? <Budget finance={f} /> : <Goals finance={f} />}
+      {section === 'Fluxo' ? <Flow finance={f} /> : section === 'Orçamento' ? <Budget /> : <Goals />}
     </TabScreen>
   )
 }
@@ -74,64 +76,113 @@ function Flow({ finance }: { finance: Finance }) {
   )
 }
 
-function Budget({ finance }: { finance: Finance }) {
-  const c = useColors()
-  const limits = new Map(finance.snapshot.orcamentos.filter((o) => o.mesReferencia === ymOf(finance.today))
-    .map((o) => [o.categoria, o.limiteMensalCentavos]))
+function Budget() {
+  const { budget: b, lines, totals, today } = useBudget()
   return (
     <>
-      <Panel style={{ gap: 4 }}>
-        <Txt t="label" color="textSecondary">GASTO NO MÊS ATÉ HOJE</Txt>
-        <Txt t="display" financial>{brl(finance.spendingTotal)}</Txt>
-      </Panel>
-      {finance.spending.length ? (
-        <Panel style={{ gap: 12 }}>
-          {finance.spending.map((category) => {
-            const limit = limits.get(category.categoria)
-            const over = limit != null && category.cents > limit
-            return (
-              <View key={category.categoria}>
-                <MoneyRow title={category.categoria} cents={-category.cents} category={categoryStyle(category.categoria)}
-                  subtitle={count(category.n, 'lançamento', 'lançamentos')} />
-                <ProgressTrack progress={category.cents / Math.max(1, limit ?? finance.spendingTotal)}
-                  color={over ? c.error : categoryStyle(category.categoria).color} />
-                {limit != null ? <Txt t="small" color={over ? 'error' : 'textSecondary'} financial>
-                  {over ? 'Passou do limite de ' : 'Limite de '}{brl(limit)}
-                </Txt> : null}
-              </View>
-            )
-          })}
-        </Panel>
-      ) : <EmptyState text="Nenhum gasto neste mês" />}
+      <BudgetHeader b={b} onRepeat={() => void repeatPreviousLimits(today)} />
+      <View>
+        <SectionHeader title="Por categoria" action="Novo limite" onAction={() => router.push('/limite')} />
+        {b.categories.length ? <Rows>{b.categories.map((cat) => <BudgetRow key={cat.categoria} cat={cat} />)}</Rows>
+          : <EmptyState text="Nenhum gasto neste mês" detail="Os gastos lançados aparecem aqui por categoria, com o limite de cada uma." />}
+      </View>
+      <View>
+        <SectionHeader title="Assinaturas" action="Nova" onAction={() => router.push('/assinatura')} />
+        {lines.length ? (
+          <>
+            <Txt t="small" color="textSecondary" style={{ marginBottom: 8 }} financial>
+              {count(totals.ativas, 'ativa', 'ativas')}: {brl(totals.mensalCents)} por mês, {brl(totals.anualCents)} por ano
+              {totals.semUso ? ` · ${totals.semUso} sem uso há mais de 45 dias` : ''}.
+            </Txt>
+            <Rows>{lines.map((line) => <SubscriptionRow key={line.assinatura.id} line={line} />)}</Rows>
+            <Txt t="small" color="textMuted" style={{ marginTop: 6 }}>O iPhone não conta ao app se você usa um serviço. “Sem uso” só aparece quando você marca “Usei hoje” na assinatura.</Txt>
+          </>
+        ) : <EmptyState text="Nenhuma assinatura cadastrada" detail="Cadastre as que você paga para ver o custo no ano." action="Cadastrar" onAction={() => router.push('/assinatura')} />}
+      </View>
     </>
   )
 }
 
-function Goals({ finance }: { finance: Finance }) {
-  const { objetivos, dividas } = finance.snapshot
+function Goals() {
+  const g = useGoals()
+  const loser = g.conflict ? g.active.find((x) => x.goal.id === g.conflict!.goalId)?.goal : null
   return (
     <>
-      <View style={{ gap: 8 }}>
-        <SectionHeader title="Objetivos" />
-        {objetivos.length === 0 ? <EmptyState text="Nenhum objetivo cadastrado" /> : objetivos.map((goal) => (
-          <Panel key={goal.id}>
-            <Txt t="titleSmall">{goal.nome}</Txt>
-            <ProgressTrack progress={goal.valorGuardadoCentavos / Math.max(1, goal.valorAlvoCentavos)} />
-            <Txt t="small" financial>{brl(goal.valorGuardadoCentavos)} de {brl(goal.valorAlvoCentavos)}</Txt>
-            <Txt t="small" color="textSecondary">Até {dmy(goal.prazo)}</Txt>
-          </Panel>
+      <CapacityPanel fits={g.fitsCents} asks={g.asksCents} onIncome={() => router.push('/lancar')} />
+      {g.conflict ? (
+        <ConflictCard conflict={g.conflict} onMove={() => loser && void moveDeadline(loser, g.conflict!)} onKeep={() => void keepConflict(g.conflict!, g.today)} />
+      ) : null}
+      <View style={{ gap: 10 }}>
+        <SectionHeader title="Metas" action="Nova meta" onAction={() => router.push('/meta')} />
+        {g.active.length === 0 ? (
+          <EmptyState text="Nenhuma meta ainda" detail="Crie uma viagem, uma compra ou uma reserva e o app diz quanto guardar por mês." action="Criar meta" onAction={() => router.push('/meta')} />
+        ) : g.active.map((card, i) => (
+          <View key={card.goal.id} style={{ gap: 4 }}>
+            <GoalPanel card={card} today={g.today} onToggleItem={(itemId, feito) => void toggleItem(card.goal, itemId, feito)} />
+            {g.active.length > 1 ? (
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 12 }}>
+                {i > 0 ? <TextAction label="Subir prioridade" onPress={() => void moveGoalUp(card.goal, -1)} /> : null}
+              </View>
+            ) : null}
+          </View>
         ))}
+        {g.essential ? (
+          <Txt t="small" color="textMuted" financial>
+            Custo essencial: {brl(g.essential.monthlyCents)} por mês (contas fixas, parcelas e o avulso de moradia, mercado, saúde, transporte, educação e serviços; lazer e compras ficam fora).
+          </Txt>
+        ) : null}
       </View>
-      <View style={{ gap: 8 }}>
-        <SectionHeader title="Compromissos" />
-        {dividas.length === 0 ? <EmptyState text="Nenhuma dívida ou parcelamento" /> : dividas.map((debt) => (
-          <Panel key={debt.id}>
-            <Txt t="titleSmall">{debt.nome}</Txt>
-            <ProgressTrack progress={1 - debt.parcelasRestantes / Math.max(1, debt.parcelasTotais)} />
-            <Txt t="small" color="textSecondary">Faltam {count(debt.parcelasRestantes, 'parcela', 'parcelas')}</Txt>
-            <Txt t="small" financial>{brl(debt.valorParcelaCentavos)} por parcela</Txt>
+      {g.done.length ? (
+        <View style={{ gap: 10 }}>
+          <SectionHeader title="Concluídas" />
+          <Rows>{g.done.map((card) => (
+            <View key={card.goal.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Txt t="titleSmall">{card.goal.nome}</Txt>
+                <Txt t="small" color="textMuted" financial>{brl(card.goal.valorGuardadoCentavos)} guardados</Txt>
+              </View>
+              <TextAction label="Reabrir" onPress={() => void reopenGoal(card.goal)} />
+            </View>
+          ))}</Rows>
+        </View>
+      ) : null}
+
+      <View style={{ gap: 10 }}>
+        <SectionHeader title="Dívidas e parcelados" action="Nova dívida" onAction={() => router.push('/divida')} />
+        {g.overview.openCents > 0 ? (
+          <Panel style={{ gap: 4 }}>
+            <Txt t="label" color="textSecondary">AINDA FALTA PAGAR EM PARCELAS</Txt>
+            <Txt t="display" financial>{brl(g.overview.openCents)}</Txt>
+            <Txt t="small" color="textSecondary" financial>
+              {brl(g.overview.monthCents)} neste mês{g.overview.freeFrom ? ` · livre de parcelas em ${monthYear(g.overview.freeFrom)}` : ''}
+            </Txt>
+            {g.debts.ordered.length ? (
+              <Txt t="small" color={g.debts.hasUnpayableDebt ? 'warning' : 'textMuted'}>
+                {g.debts.hasUnpayableDebt ? 'Alguma dívida não acaba do jeito que está: veja abaixo.'
+                  : g.debts.debtFreeDate ? `Sem dívidas em ${dmy(g.debts.debtFreeDate)}, se as parcelas seguirem como estão.` : ''}
+              </Txt>
+            ) : null}
           </Panel>
-        ))}
+        ) : null}
+        {g.prepay ? <PrepayCard s={g.prepay} /> : null}
+        {g.debts.ordered.length ? (
+          <>
+            <Txt t="small" color="textSecondary">Da mais cara para a mais barata</Txt>
+            {g.debts.ordered.map((plan) => <DebtPanel key={plan.divida.id} plan={plan} today={g.today} />)}
+          </>
+        ) : null}
+        {g.installments.length ? (
+          <>
+            <Txt t="smallStrong" color="textSecondary">Parcelado no cartão</Txt>
+            <Rows>{g.installments.map((p) => <InstallmentRow key={p.compraId} p={p} />)}</Rows>
+          </>
+        ) : null}
+        {!g.debts.ordered.length && !g.installments.length ? (
+          <EmptyState text="Nada parcelado" detail="Nenhum empréstimo nem compra parcelada no cartão em aberto." action="Cadastrar dívida" onAction={() => router.push('/divida')} />
+        ) : null}
+        {g.paidDebts.length ? (
+          <Txt t="small" color="textMuted">Quitadas: {g.paidDebts.map((d) => d.nome).join(', ')}.</Txt>
+        ) : null}
       </View>
     </>
   )

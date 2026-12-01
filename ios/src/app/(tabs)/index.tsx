@@ -17,7 +17,7 @@ import { Badge, Divider, EmptyState, HeroAmount, Icon, IconButton, icons, MoneyR
 import { TabScreen } from '@/components/chrome'
 import { BalanceStrip, ConfirmBadge, FlowPanel, InboxCard, WeekRow } from '@/components/home'
 import { MotionPressable } from '@/components/motion'
-import { longToday } from '@/format'
+import { longToday, monthsText } from '@/format'
 import { useFinance } from '@/state/finance'
 import { restoreDismissed, useHome } from '@/state/home'
 import { useTheme } from '@/theme/theme'
@@ -112,16 +112,18 @@ export default function Inicio() {
         <SectionHeader title="Objetivos" action="Ver todos" onAction={() => router.navigate({ pathname: '/planejar', params: { secao: 'Metas' } })} />
         {home.goals.length ? (
           <Panel style={{ gap: 12 }}>
-            {home.goals.map(({ goal, progress, rhythm }) => (
+            {home.goals.map(({ goal, progress, seal, tone, askCents, rhythm, reserveMonths }) => (
               <View key={goal.id} style={{ gap: 2 }}>
                 <View style={styles.line}>
                   <Txt t="titleSmall" style={{ flex: 1 }}>{goal.nome}</Txt>
-                  <Badge label={rhythm.selo} tone={rhythm.tom === 'em' ? 'accent' : 'warn'} />
+                  <Badge label={seal} tone={tone === 'good' ? 'accent' : tone === 'warn' ? 'warn' : 'neutral'} />
                 </View>
-                <ProgressTrack progress={progress} />
+                {goal.valorAlvoCentavos > 0 ? <ProgressTrack progress={progress} /> : null}
                 <Txt t="small" color="textSecondary" financial>
-                  {brl(goal.valorGuardadoCentavos)} de {brl(goal.valorAlvoCentavos)}
-                  {rhythm.mensalCents > 0 ? ` · ${brl(rhythm.mensalCents)} por mês nos últimos meses` : ''}
+                  {goal.valorAlvoCentavos > 0 ? `${brl(goal.valorGuardadoCentavos)} de ${brl(goal.valorAlvoCentavos)}` : `${brl(goal.valorGuardadoCentavos)} guardados`}
+                  {goal.valorAlvoCentavos > 0 && askCents > 0 ? ` · pede ${brl(askCents)} por mês` : ''}
+                  {reserveMonths != null ? ` · cobre ${monthsText(reserveMonths)}` : ''}
+                  {rhythm && rhythm.recentMonthlyCents > 0 && rhythm.state === 'abaixo' ? ` · você tem guardado ${brl(rhythm.recentMonthlyCents)} por mês` : ''}
                 </Txt>
               </View>
             ))}

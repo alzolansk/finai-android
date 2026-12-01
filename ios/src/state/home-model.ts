@@ -8,18 +8,18 @@ import {
   avisosOf, dismissedIds, homeBalances, homeCoach, homeWeek, inboxItems, monthClosing, monthLimits, visibleInbox,
   type HomeBalances, type InboxItem,
 } from '@domain/home'
-import { goalRhythm } from '@domain/queries'
-import type { Objetivo, Snapshot } from '@domain/types'
+import type { Snapshot } from '@domain/types'
 import type { CardInvoice } from '@domain/wallet'
 
+import { homeGoals, type GoalCard } from './goals-model'
+
 export interface HomeCard { nome: string; invoice: CardInvoice }
-export interface HomeGoal { goal: Objetivo; progress: number; rhythm: ReturnType<typeof goalRhythm> }
 
 export interface Home {
   balances: HomeBalances | null
   week: Movement[]
   cards: HomeCard[]
-  goals: HomeGoal[]
+  goals: GoalCard[]
   inbox: InboxItem[]
   /** Quantos avisos pedem ação (o selo do "Para você saber"). */
   toConfirm: number
@@ -38,9 +38,7 @@ export function computeHome(s: Snapshot, today: ISODate, free: FreeToSpend | nul
     const invoice = invoices.find((i) => i.status === 'fechada') ?? invoices.find((i) => i.status === 'aberta')
     return invoice ? [{ nome, invoice }] : []
   })
-  const goals = s.objetivos.filter((g) => g.concluidoEm == null).slice(0, 3).map((goal) => ({
-    goal, progress: goal.valorGuardadoCentavos / Math.max(1, goal.valorAlvoCentavos), rhythm: goalRhythm(s, goal, today),
-  }))
+  const goals = homeGoals(s, today, free)
   return {
     balances: free ? homeBalances(s, free) : null,
     week: homeWeek(s, today),
