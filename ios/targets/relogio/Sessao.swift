@@ -30,7 +30,6 @@ func reais(_ centavos: Int) -> String {
 final class Sessao: NSObject, ObservableObject, WCSessionDelegate {
   static let shared = Sessao()
   static let chave = "finai.estado"
-  static var grupo: String { "group.com.finai.app.ios" }
 
   @Published var estado: EstadoRelogio?
   @Published var enviados = 0
@@ -45,7 +44,7 @@ final class Sessao: NSObject, ObservableObject, WCSessionDelegate {
   }
 
   private func carregar() {
-    let raw = UserDefaults(suiteName: Sessao.grupo)?.string(forKey: Sessao.chave) ?? UserDefaults.standard.string(forKey: Sessao.chave)
+    let raw = FinaiGroup.defaults?.string(forKey: Sessao.chave) ?? UserDefaults.standard.string(forKey: Sessao.chave)
     guard let data = raw?.data(using: .utf8) else { return }
     estado = try? JSONDecoder().decode(EstadoRelogio.self, from: data)
   }
@@ -53,7 +52,7 @@ final class Sessao: NSObject, ObservableObject, WCSessionDelegate {
   private func aplicar(_ contexto: [String: Any]) {
     guard let json = contexto["estado"] as? String else { return }
     UserDefaults.standard.set(json, forKey: Sessao.chave)
-    UserDefaults(suiteName: Sessao.grupo)?.set(json, forKey: Sessao.chave)
+    FinaiGroup.defaults?.set(json, forKey: Sessao.chave)
     DispatchQueue.main.async {
       self.carregar()
       WidgetCenter.shared.reloadAllTimelines()

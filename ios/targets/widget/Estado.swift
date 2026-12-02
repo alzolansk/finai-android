@@ -46,12 +46,8 @@ struct Estado: Decodable {
   let meta: Meta?
   let mes: Mes?
 
-  static var appGroup: String {
-    (Bundle.main.object(forInfoDictionaryKey: "FinAIAppGroup") as? String) ?? "group.com.finai.app.ios"
-  }
-
   static func load() -> Estado? {
-    guard let raw = UserDefaults(suiteName: appGroup)?.string(forKey: "finai.estado"), let data = raw.data(using: .utf8) else { return nil }
+    guard let raw = FinaiGroup.defaults?.string(forKey: "finai.estado"), let data = raw.data(using: .utf8) else { return nil }
     return try? JSONDecoder().decode(Estado.self, from: data)
   }
 

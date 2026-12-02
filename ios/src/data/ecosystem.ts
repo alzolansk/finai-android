@@ -27,6 +27,7 @@ export async function publishGlance(snapshot: Snapshot | null, prefs: EcoPrefs):
   const today = todayLocal()
   const g = buildGlance(snapshot, today, prefs.hidden)
   native.setSharedState(JSON.stringify(g))
+  // Atividades ao Vivo depois: uma falha nelas não pode impedir o resumo de ser gravado.
   const plan = prefs.aoVivo && !prefs.hidden ? livePlan(g) : []
   for (const p of plan) await native.showLiveActivity(p.tipo, p.titulo, p.valor, p.detalhe, p.progresso).catch(() => undefined)
   for (const tipo of native.activeLiveActivities()) {

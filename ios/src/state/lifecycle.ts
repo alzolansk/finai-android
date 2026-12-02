@@ -39,8 +39,9 @@ export function useBackgroundWork() {
     const prefs = ready && space === 'pessoal' && choices.ligadas
       ? { vencimento: choices.vencimento, fatura: choices.fatura, foraDoPadrao: choices.foraDoPadrao, resumo: choices.resumo, ocultarValores: hideRef.current }
       : null
-    await reschedule(ready ? snapshot : null, prefs)
+    // O resumo da Siri e dos widgets vem antes: não pode esperar pelo agendamento dos avisos.
     await publishGlance(ready && space === 'pessoal' ? snapshot : null, { hidden: hideRef.current, aoVivo: dev.aoVivo }).catch(() => undefined)
+    await reschedule(ready ? snapshot : null, prefs)
     if (backup && ready && dev.backupAuto) await runAutoBackup(snapshot, space)
   })
 

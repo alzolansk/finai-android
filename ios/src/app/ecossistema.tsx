@@ -6,11 +6,13 @@
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
-import { Badge, Divider, Icon, icons, Panel, Txt, type IconName } from '@/components/base'
+import { Badge, Button, Divider, Icon, icons, Panel, Txt, type IconName } from '@/components/base'
 import { Notice } from '@/components/form'
 import { MotionPressable } from '@/components/motion'
 import { Sheet } from '@/components/sheet'
+import { publishGlance } from '@/data/ecosystem'
 import { native } from '@/native/finai'
+import { useApp, errorMessage } from '@/state/app'
 import { useDevice } from '@/state/device'
 import { useColors, useTheme } from '@/theme/theme'
 
@@ -34,15 +36,42 @@ export default function Ecossistema() {
   const { valuesHidden } = useTheme()
   const device = useDevice()
   const [status] = useState(readStatus)
+  const [info, setInfo] = useState(readInfo)
+  const [refresh, setRefresh] = useState<{ ok: boolean; text: string } | null>(null)
+  const space = useApp((s) => s.space)
+  const updateNow = async () => {
+    try {
+      const { snapshot, space: sp } = useApp.getState()
+      await publishGlance(sp === 'pessoal' ? snapshot : null, { hidden: valuesHidden || device.bloqueio, aoVivo: device.aoVivo })
+      setInfo(readInfo())
+      setRefresh({ ok: true, text: sp === 'pessoal' ? 'Resumo gravado agora. Pergunte de novo à Siri.' : 'Na demonstração o resumo fica vazio: abra a base pessoal.' })
+    } catch (e) {
+      setRefresh({ ok: false, text: `Não gravou: ${errorMessage(e)}` })
+    }
+  }
 
   return (
     <Sheet title="Widgets, Siri e relógio" size="large">
       {!native ? <Notice tone="info" text="Widgets, Siri, Atividades ao Vivo e relógio funcionam no FinAI instalado pelo .ipa. O Expo Go e a prévia no navegador não têm essas partes." /> : null}
 
+      {native ? (
+        <Section icon={icons.check} title="Resumo para Siri e widgets" badge={info?.temResumo ? 'Gravado' : 'Ainda não'}>
+          <Txt t="support" color="textSecondary">
+            {info?.gravadoEm ? `Gravado em ${new Date(info.gravadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.` : 'O app ainda não gravou o resumo que a Siri e os widgets leem.'}
+            {space === 'demo' ? ' Você está na demonstração: o resumo só sai da base pessoal.' : ''}
+          </Txt>
+          <Txt t="small" color="textMuted">
+            {info?.grupo ? `App Group em uso: ${info.grupo}.` : info?.assinados.length ? `App Groups assinados (${info.assinados.join(', ')}) sem contêiner: os widgets não recebem.` : 'Esta instalação não tem App Group: a Siri funciona, os widgets não.'}
+          </Txt>
+          <Button label="Atualizar agora" onPress={() => void updateNow()} />
+          {refresh ? <Notice tone={refresh.ok ? 'info' : 'bad'} text={refresh.text} /> : null}
+        </Section>
+      ) : null}
+
       <Section icon={icons.widget} title="Widgets" badge={status ? (status.group ? 'Prontos' : 'Sem App Group') : undefined}>
         <Txt t="support" color="textSecondary">Toque e segure na Tela de Início › Editar › Adicionar widget › FinAI. Há o Livre até o salário (pequeno e médio, com o atalho “+ Gasto”), o Objetivo, o Resumo do mês (grande) e os da tela bloqueada: livre, dias até o salário e o próximo compromisso.</Txt>
         <Txt t="small" color="textMuted">{valuesHidden || device.bloqueio ? 'Com o bloqueio ou os valores ocultos ligados, os widgets mostram •••• no lugar dos valores.' : 'Os widgets mostram os valores. Ligue o bloqueio ou “Abrir com valores ocultos” para escondê-los.'}</Txt>
-        {status && !status.group ? <Notice tone="warn" text="A assinatura desta instalação não trouxe o App Group: os widgets ficam pedindo para abrir o app. Reinstale pelo Sideloadly com a mesma conta; se continuar, gere o .ipa sem extensões." /> : null}
+        {status && !status.group ? <Notice tone="warn" text="A assinatura desta instalação não trouxe o App Group: os widgets ficam pedindo para abrir o app (a Siri e o resto do app não dependem dele). Reinstale pelo Sideloadly; se continuar assim, esta assinatura não dá App Group e os widgets ficam indisponíveis." /> : null}
       </Section>
 
       <Section icon={icons.voice} title="Siri e Atalhos">
@@ -53,6 +82,7 @@ export default function Ecossistema() {
             <Txt t="small" color="textSecondary">{detail}</Txt>
           </View>
         ))}
+        <Txt t="small" color="textMuted">No app Atalhos eles não ficam em “Todos os Atalhos” (lá só aparecem os que você cria): procure em Atalhos de Apps › FinAI, ou digite “FinAI” na busca. Abra o FinAI uma vez depois de instalar para o iPhone registrar as frases.</Txt>
         <Txt t="small" color="textMuted">Nenhum atalho grava sozinho: lançar, guardar e simular abrem a tela do FinAI preenchida, e o sim é o Salvar de lá.</Txt>
       </Section>
 
@@ -88,6 +118,15 @@ function readStatus(): { group: boolean; live: boolean; watch: { pareado: boolea
   try {
     const w = native.watchStatus()
     return { group: native.appGroupAvailable(), live: native.liveActivitiesEnabled(), watch: { pareado: w.pareado, instalado: w.instalado } }
+  } catch {
+    return null
+  }
+}
+
+function readInfo() {
+  if (!native) return null
+  try {
+    return native.sharedStateInfo()
   } catch {
     return null
   }

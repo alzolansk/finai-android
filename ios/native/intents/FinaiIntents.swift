@@ -24,8 +24,8 @@ private struct FinaiEstado: Decodable {
   let proximas: [Proxima]?
 
   static func load() -> FinaiEstado? {
-    let group = (Bundle.main.object(forInfoDictionaryKey: "FinAIAppGroup") as? String) ?? "group.com.finai.app.ios"
-    let raw = UserDefaults(suiteName: group)?.string(forKey: "finai.estado") ?? UserDefaults.standard.string(forKey: "finai.estado")
+    // O app grava no padrão dele e no App Group; o intent roda no processo do app e lê os dois.
+    let raw = UserDefaults.standard.string(forKey: "finai.estado") ?? FinaiGroup.defaults?.string(forKey: "finai.estado")
     guard let data = raw?.data(using: .utf8) else { return nil }
     return try? JSONDecoder().decode(FinaiEstado.self, from: data)
   }
@@ -57,7 +57,7 @@ struct LivreIntent: AppIntent {
 
   func perform() async throws -> some IntentResult & ProvidesDialog {
     guard let estado = FinaiEstado.load(), let livre = estado.livre else {
-      return .result(dialog: "Abra o FinAI uma vez para eu saber o seu livre.")
+      return .result(dialog: "Ainda não tenho o seu livre. Abra o FinAI, espere a tela Início carregar e pergunte de novo.")
     }
     if estado.oculto {
       return .result(dialog: "Os valores do FinAI estão ocultos. Abra o app para ver o seu livre.")
@@ -76,7 +76,7 @@ struct ProximasContasIntent: AppIntent {
 
   func perform() async throws -> some IntentResult & ProvidesDialog {
     guard let estado = FinaiEstado.load() else {
-      return .result(dialog: "Abra o FinAI uma vez para eu saber as suas contas.")
+      return .result(dialog: "Ainda não tenho as suas contas. Abra o FinAI, espere a tela Início carregar e pergunte de novo.")
     }
     let lista = estado.proximas ?? []
     if lista.isEmpty { return .result(dialog: "Nenhuma conta a vencer nos próximos dias.") }

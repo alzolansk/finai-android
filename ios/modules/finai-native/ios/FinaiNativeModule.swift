@@ -51,6 +51,10 @@ public class FinaiNativeModule: Module {
       FinaiShared.groupAvailable()
     }
 
+    Function("sharedStateInfo") { () -> [String: Any] in
+      FinaiShared.info()
+    }
+
     Function("liveActivitiesEnabled") { () -> Bool in
       FinaiLiveActivity.enabled()
     }

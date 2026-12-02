@@ -18,6 +18,7 @@ import type { Snapshot } from '@domain/types'
 
 const PLAN_KEY = 'finai:notificacoes-plano'
 const SENT_KEY = 'finai:notificacoes-entregues'
+const TEST_PREFIX = 'finai-teste-'
 
 export type Permission = 'granted' | 'denied' | 'undetermined' | 'unsupported'
 
@@ -78,7 +79,12 @@ export async function reschedule(s: Snapshot | null, prefs: NotifyPrefs | null, 
     for (const [k, d] of Object.entries(sent)) if (d < oldest) delete sent[k]
     await AsyncStorage.setItem(SENT_KEY, JSON.stringify(sent))
 
-    await Notifications.cancelAllScheduledNotificationsAsync()
+    // Só o plano é trocado: o teste do Perfil continua agendado. Cancelar tudo matava o teste
+    // quando a pessoa saía do app para esperar por ele (sair refaz o plano).
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync()
+    for (const r of scheduled) {
+      if (!r.identifier.startsWith(TEST_PREFIX)) await Notifications.cancelScheduledNotificationAsync(r.identifier)
+    }
     if (!s || !prefs || (await permission(false)) !== 'granted') {
       await AsyncStorage.setItem(PLAN_KEY, '[]')
       return []
@@ -108,6 +114,7 @@ export async function sendTest(s: Snapshot, hide: boolean): Promise<boolean> {
   if ((await permission(true)) !== 'granted') return false
   const text = sampleNotification(s, todayLocal(), hide)
   await Notifications.scheduleNotificationAsync({
+    identifier: `${TEST_PREFIX}${Date.now()}`,
     content: { ...text, data: { url: '/perfil' } },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 5 },
   })

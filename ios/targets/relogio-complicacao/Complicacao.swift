@@ -19,7 +19,7 @@ struct ComplicacaoEntrada: TimelineEntry {
 
 struct ComplicacaoProvedor: TimelineProvider {
   private func ler(_ now: Date) -> ComplicacaoEntrada {
-    let raw = UserDefaults(suiteName: "group.com.finai.app.ios")?.string(forKey: "finai.estado")
+    let raw = FinaiGroup.defaults?.string(forKey: "finai.estado")
     guard let data = raw?.data(using: .utf8), let resumo = try? JSONDecoder().decode(Resumo.self, from: data), let livre = resumo.livre else {
       return ComplicacaoEntrada(date: now, dias: nil, livre: nil)
     }

@@ -17,6 +17,7 @@ interface FinaiNativeModule {
   setSharedState(json: string): void
   clearSharedState(): void
   appGroupAvailable(): boolean
+  sharedStateInfo(): { grupo?: string; assinados: string[]; gravadoEm?: number; temResumo: boolean }
   liveActivitiesEnabled(): boolean
   showLiveActivity(tipo: string, titulo: string, valor: string, detalhe: string, progresso: number): Promise<string>
   endLiveActivity(tipo: string | null): Promise<void>
