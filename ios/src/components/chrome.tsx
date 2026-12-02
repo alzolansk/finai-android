@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { IconButton, icons, Txt } from '@/components/base'
-import { NAV_BAR_HEIGHT, NAV_BOTTOM_GAP } from '@/components/navigation'
+import { tabBarClearance } from '@/components/navigation'
 import { useColors } from '@/theme/theme'
 import { space } from '@/theme/type'
 
@@ -17,7 +17,7 @@ export function TabScreen({ title, date, actions, children }: {
     <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: c.background }}
       contentContainerStyle={{
         width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: space.screen,
-        paddingTop: insets.top + 8, paddingBottom: insets.bottom + NAV_BAR_HEIGHT + NAV_BOTTOM_GAP + 18,
+        paddingTop: insets.top + 8, paddingBottom: tabBarClearance(insets.bottom) + 18,
         gap: space.section,
       }}>
       <View style={styles.header}>

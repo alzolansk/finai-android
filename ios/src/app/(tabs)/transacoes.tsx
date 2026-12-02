@@ -15,7 +15,7 @@ import { TX_PERIODS, activeFilters, listTransactions } from '@domain/transaction
 import { Badge, Divider, EmptyState, IconButton, icons, MoneyRow, Panel, TextAction, Txt } from '@/components/base'
 import { Choices } from '@/components/controls'
 import { GlassInput } from '@/components/glass-input'
-import { NAV_BAR_HEIGHT, NAV_BOTTOM_GAP } from '@/components/navigation'
+import { tabBarClearance } from '@/components/navigation'
 import { listRow } from '@/components/transactions'
 import { useApp } from '@/state/app'
 import { useToday } from '@/state/finance'
@@ -39,7 +39,7 @@ export default function Transacoes() {
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{ flex: 1, backgroundColor: c.background }}
       contentContainerStyle={{
         width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: space.screen,
-        paddingTop: insets.top + 8, paddingBottom: insets.bottom + NAV_BAR_HEIGHT + NAV_BOTTOM_GAP + 18,
+        paddingTop: insets.top + 8, paddingBottom: tabBarClearance(insets.bottom) + 18,
       }}
       ListHeaderComponent={
         <View style={{ gap: 8, marginBottom: 6 }}>

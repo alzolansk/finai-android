@@ -1,7 +1,7 @@
 import { router } from 'expo-router'
 import { useTabTrigger, type TabTriggerSlotProps } from 'expo-router/ui'
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react'
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { Gesture, GestureDetector, type GestureStateChangeEvent, type PanGestureHandlerEventPayload } from 'react-native-gesture-handler'
 import Animated, { interpolate, ReduceMotion, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -16,6 +16,19 @@ import { radius } from '@/theme/type'
 
 export const NAV_BAR_HEIGHT = 56
 export const NAV_BOTTOM_GAP = 8
+
+/**
+ * Até onde vai a barra de abas, a partir da borda de baixo da tela. No iPhone a barra é a nativa
+ * (`NativeTabs`): a área segura de baixo de uma aba já inclui a barra, então somar a altura da barra
+ * desenhada empurrava o campo do Intelligence para o meio da tela. O piso de 83 pt é a altura da
+ * barra nativa com o indicador de início, para o caso de a área segura não trazer a barra.
+ * Na web e no Android a barra é a desenhada, flutuando acima da área segura.
+ */
+export const NATIVE_TAB_BAR_FLOOR = 83
+
+export function tabBarClearance(insetBottom: number): number {
+  return Platform.OS === 'ios' ? Math.max(insetBottom, NATIVE_TAB_BAR_FLOOR) : insetBottom + NAV_BAR_HEIGHT + NAV_BOTTOM_GAP
+}
 const TRACK_HEIGHT = NAV_BAR_HEIGHT - 8
 const CONTEXT_SIZE = 50
 const NAV_GAP = 7

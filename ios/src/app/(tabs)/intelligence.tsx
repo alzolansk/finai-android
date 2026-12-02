@@ -16,7 +16,7 @@ import { Icon, IconButton, icons, Txt, type IconName } from '@/components/base'
 import { GlassSurface } from '@/components/glass'
 import { AgentAnswer, AnswerHeader, Question } from '@/components/intelligence'
 import { MotionPressable } from '@/components/motion'
-import { NAV_BAR_HEIGHT, NAV_BOTTOM_GAP } from '@/components/navigation'
+import { tabBarClearance } from '@/components/navigation'
 import { loadKeys, onKeysChange, type AiKeys, type CloudProvider } from '@/data/ai-keys'
 import { longToday } from '@/format'
 import { useApp } from '@/state/app'
@@ -108,7 +108,7 @@ export default function Intelligence() {
   const empty = messages.length === 0 && !agent.busy
   const configured = keys ? (Object.keys(keys) as CloudProvider[]) : []
   const lastAgent = [...messages].reverse().find((m) => m.papel === 'agente')
-  const bottom = keyboard > 0 ? keyboard + 8 : insets.bottom + NAV_BAR_HEIGHT + NAV_BOTTOM_GAP + 10
+  const bottom = keyboard > 0 ? keyboard + 8 : tabBarClearance(insets.bottom) + 10
 
   const count = messages.length + (agent.busy ? 1 : 0)
   useEffect(() => {
