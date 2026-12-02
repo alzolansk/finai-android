@@ -5,7 +5,7 @@ O que construir e por quê está em `planning.md` (fases 0–7) e `planning-v2.m
 O histórico detalhado de cada entrega (causas de bugs, decisões, o que foi e não foi validado)
 está em `docs/HISTORICO.md`: consulte a seção do assunto antes de mexer numa área, não leia inteiro.
 
-## Estado atual (01/12/2026)
+## Estado atual (02/12/2026)
 
 App de finanças pessoais, **uso pessoal** (não vai para a Play Store; `RELEASE.md` e `play-store/`
 são só referência). Kotlin + Compose, Room **v22** (`FINAI_DB_VERSION`), `minSdk` 26, `targetSdk` 34.
@@ -167,6 +167,15 @@ Apple ID grátis. Sem EAS.
   Lançar/Simular é a aba `role="search"` (`(tabs)/acao.tsx` volta para a aba de origem e abre a folha).
   Perfil saiu da barra: botão no topo do Início, página `app/perfil.tsx`. Web e Android seguem com a
   barra desenhada, agora com 4 abas. **Não validado:** a barra nativa no iPhone (nem no Expo Go).
+- **Fase 10, Perfil, segurança e notificações (02/12):** renda no **Nº dia útil** (`web/src/domain/workdays.ts`,
+  feriados nacionais e dias sem banco; `Transacao.diaUtil` entra pelo `regularDate`, backup em `web.linhas`),
+  "Minha renda" portada (`income.ts`, comando `saveIncome`, divisão em adiantamento e saldo), Perfil com nome
+  (só no aparelho), margem − / +, categorias; bloqueio com Face ID (`expo-local-authentication`, nunca fecha
+  o app); notificações locais agendadas ao abrir e sair (`notify.ts`: 9h às 21h, 2 por dia fora de
+  vencimento, sempre com o livre, resumo de domingo; plugin sem push remoto); backup automático diário em
+  Arquivos (7 cópias, app vazio não grava); CSV; valores por extenso no VoiceOver e contraste AA em teste.
+  Conferido: 259 testes web, 118 iOS, `expo export` iOS e o roteiro no navegador (390 px, claro e escuro).
+  **Não validado:** nada no iPhone (Face ID, notificação com o app fechado, pasta em Arquivos só no `.ipa`).
 
 ## Regras que continuam valendo
 

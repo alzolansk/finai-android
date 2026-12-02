@@ -7,6 +7,31 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS, Fase 10: Perfil, segurança e notificações (02/12/2026).**
+O que entrou está em `planning-ios.md` › Fase 10 › Implementação. Decisões e causas:
+- **Dia útil = dia de banco, sem sábado.** A conta trabalhista conta o sábado, mas o dinheiro só cai em
+  dia de banco, e o plano fixa o 5º dia útil de dez/2026 em 7/12. Carnaval e Corpus Christi entram como
+  não úteis (os bancos fecham), mesmo não sendo feriado nacional por lei.
+- **Por que `diaUtil` no `regularDate`:** é o único ponto por onde toda data de série passa; a próxima
+  renda, o livre, a Agenda e a projeção mudaram sem tocar em nenhum outro cálculo. No primeiro mês a
+  série também segue a regra (`occurrenceFor` não devolve a data gravada quando há `diaUtil`). Editar
+  "esta e as próximas" mudando a data volta para dia fixo.
+- **Notificações agendadas, não calculadas na hora:** sem rotina em segundo plano garantida no iPhone,
+  cada abertura, saída e gravação refaz o plano dos próximos 7 dias. O que estava agendado e passou da
+  hora é registrado como entregue, para o mesmo evento não voltar no mesmo dia. Por isso os horários
+  são fixos (19h, 9h, 10h, 12h30/18h30, 18h) e não "daqui a X minutos".
+- **Plugin do `expo-notifications` sem push:** por padrão ele grava o `aps-environment`, que a assinatura
+  com Apple ID grátis recusa. `enableRemoteNotifications: false` no `app.json`.
+- **Contraste:** o teste novo achou dois pares abaixo de 4,5:1 no tema claro (verde de entrada e vermelho
+  de erro sobre `surfaceMuted`): `#0A7A69` → `#097564` e `#C2410C` → `#BA3D0A`.
+- **Bug achado:** a faixa "saldo hoje · menor saldo · depois do salário" era um grupo acessível com
+  rótulo próprio, e o VoiceOver não lia os valores. Agora lê, por extenso.
+- **Validado:** 259 testes web (24 novos de dia útil, renda e notificações), 118 iOS (dia útil, regras do
+  backup automático, bloqueio, leitura por extenso e contraste), `tsc`, lint, `expo export --platform ios`
+  e, no navegador a 390 px (claro e escuro): começar do zero com salário dia 5, pôr o nome, trocar para o
+  5º dia útil (o salário foi de sáb 5/12 para seg 7/12, próximos em 8/1 e 5/2), ligar as notificações e
+  ver o resumo de domingo agendado, categorias e backup automático. **Não validado:** nada no iPhone.
+
 **FinAI iOS, barra de abas nativa (01/12/2026).**
 - **Por quê:** no iPhone, a barra desenhada mostrava "Intelligen…" e a lente não tinha a refração
   das referências do usuário (a lente de vidro do iOS 26, que amplia e refrata ao arrastar). Essa

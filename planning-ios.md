@@ -23,7 +23,8 @@ seção 4 diz o que fazemos no lugar.
 | 7 · Planejar › Fluxo e simulador | implementada (01/12); conferida no Node e no navegador, falta no iPhone |
 | 8 · Planejar › Orçamento e Metas | implementada (01/12); conferida no Node e no navegador, falta no iPhone |
 | 9 · Intelligence | implementada (01/12); conferida no Node e no navegador sem chave de IA. Falta no iPhone, com teclado e ditado, e com uma chave real. Barra nativa do iOS (D8) a conferir no iPhone |
-| 10 – 14 | não começadas; decisões do design respondidas (seção 5) |
+| 10 · Perfil, segurança e notificações | implementada (02/12); conferida no Node e no navegador. Falta no iPhone: Face ID, notificação chegando com o app fechado e o backup em Arquivos (este só no `.ipa`) |
+| 11 – 14 | não começadas; decisões do design respondidas (seção 5) |
 
 ## 1. Decisões (não reabra sem pedir)
 
@@ -618,6 +619,46 @@ Implementação (01/12):
   resumo, Dynamic Type, contraste AA.
 **Pronto quando:** testado no iPhone com Face ID, notificação chegando com o app fechado, backup
 aparecendo em Arquivos.
+
+Implementação (02/12):
+- **Dia útil no motor** (`web/src/domain/workdays.ts`): segunda a sexta sem os dias sem banco no país
+  (feriados nacionais fixos, Consciência Negra desde 2024, Sexta-feira Santa, segunda e terça de
+  Carnaval e Corpus Christi, pela Páscoa). Feriado estadual e municipal não entra. `Transacao.diaUtil`
+  faz a série cair no N-ésimo dia útil pelo `regularDate`, então a próxima renda, a janela do livre e a
+  projeção seguem sozinhas. Vai no backup em `web.linhas`; o Android lê o `diaRecorrencia` (o dia em que
+  caiu no primeiro mês). Golden sem mudança.
+- **Renda** (`web/src/domain/income.ts`, comando `saveIncome`): porta do `IncomeSplit`/`IncomePlanner`
+  do Android (adiantamento por porcentagem ou valor fixo, saldo no mês seguinte, regenerar sem mexer no
+  que já caiu), com o salário integral ou o saldo podendo cair no dia útil. Testes portados do
+  `IncomeSplitTest`. Perfil › Renda mostra os próximos três recebimentos (com o nome do feriado quando
+  pula um) e o efeito no livre antes de salvar.
+- **Perfil:** nome (só no aparelho; saudação "Boa tarde, Clara" no Início), contas e cartões, renda,
+  margem − / + de R$ 50, categorias e orçamentos (a lista do Android com o gasto e o limite do mês),
+  Intelligence, Segurança, Avisos, Aparência e Seus dados.
+- **Segurança:** Face ID ou código (`expo-local-authentication`), volta a pedir depois de 60 s fora,
+  capa sobre a tela no seletor de apps, nunca fecha o app (sem senha ou com erro, abre; cancelar deixa o
+  botão de tentar de novo). Ligar exige um desbloqueio que funcionou. Com o bloqueio ou "abrir com
+  valores ocultos", as notificações saem sem valores.
+- **Notificações locais** (`web/src/domain/notify.ts`): o iPhone não roda rotina garantida em segundo
+  plano, então o app agenda os próximos 7 dias ao abrir, ao sair e depois de gravar, e troca o
+  agendamento inteiro a cada vez. Contas a vencer (véspera às 19h e dia às 9h, as do mesmo dia juntas,
+  atrasadas num aviso só), fatura fechada (dia seguinte ao fechamento, 10h), gasto fora do padrão
+  (limite, falta prevista, coach e avisos pedidos no Intelligence, às 12h30 ou 18h30, pelo menos 2 h
+  depois de agendar) e resumo de domingo às 18h. Regras: 9h às 21h, no máximo 2 por dia fora de
+  vencimento (por prioridade: falta, fatura, limite, aviso pedido, resumo, coach), sempre com o livre,
+  um aviso por evento por dia (o que já passou da hora conta como entregue). Textos do
+  `NotificationPlanner` do Android. Tocar abre a tela. "Mandar um teste" chega em 5 s.
+- **Dados:** exportar CSV (ponto e vírgula, vírgula decimal, BOM, fórmula vira texto), backup e
+  importar como antes, e o **backup automático** diário em `Documents/Backups` (7 mais recentes, só a
+  base pessoal, app vazio não grava, grava num temporário e troca).
+- **Acessibilidade:** valores por extenso no VoiceOver ("mil duzentos e trinta e quatro reais e
+  cinquenta e seis centavos") em todo `Txt financial` e nos resumos dos gráficos; a faixa "saldo hoje ·
+  menor saldo · depois do salário" passou a ler o valor (antes lia só o rótulo); − / + como controles
+  ajustáveis; contraste AA conferido em teste nos dois temas (o verde de entrada e o vermelho de erro do
+  tema claro escureceram um pouco para passar sobre os campos cinza).
+- **Fica para depois:** feriado da cidade; aprender o "último uso" de assinatura pela notificação; ações
+  dentro da notificação ("Já paguei" sem abrir o app, como no Android), que pedem categorias de
+  notificação e um caminho de gravar fora da tela; VoiceOver conferido tela a tela no iPhone.
 
 ### Fase 11 · Importar fatura e extrato — G
 
