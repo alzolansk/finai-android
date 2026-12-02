@@ -94,6 +94,14 @@ export const icons = {
   arrowUp: symbol('arrow.up', 'arrow_upward'),
   key: symbol('key', 'key'),
   trash: symbol('trash', 'delete'),
+  doc: symbol('doc.text', 'description'),
+  camera: symbol('camera', 'photo_camera'),
+  photo: symbol('photo', 'image'),
+  voice: symbol('waveform', 'graphic_eq'),
+  watch: symbol('applewatch', 'watch'),
+  widget: symbol('square.grid.2x2', 'widgets'),
+  chip: symbol('cpu', 'memory'),
+  live: symbol('dot.radiowaves.left.and.right', 'sensors'),
 }
 
 export function Panel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
