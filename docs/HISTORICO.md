@@ -7,6 +7,23 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS: teste de notificação, Siri e App Group (02/12/2026).** Relatado no iPhone:
+- **O teste de notificação nunca chegava:** a tela dizia "pode sair do app para ver", e sair do app refaz o
+  plano de avisos, que começava com `cancelAllScheduledNotificationsAsync`: o teste agendado para 5 s era
+  cancelado junto. Agora só os avisos do plano são trocados (`finai-teste-*` fica). Teste com o
+  `expo-notifications` falso em `ios/src/data/__tests__/notifications.test.ts`.
+- **Siri respondia "Abra o FinAI uma vez":** o intent não achou o resumo. A causa exata não deu para ver
+  daqui; o resumo passou a ser gravado antes do agendamento dos avisos (e as Atividades ao Vivo depois
+  dele), e Perfil › Widgets, Siri e relógio mostra se foi gravado, quando, o App Group em uso e tem
+  "Atualizar agora", que mostra o erro se houver.
+- **App Group com o Sideloadly:** a instalação mostrou "Sem App Group". O nome do grupo agora é lido do
+  `embedded.mobileprovision` de cada alvo (`FinaiGroup.swift`), para o caso de o Sideloadly ter assinado
+  o grupo com outro nome. Se a assinatura não trouxer grupo nenhum, os widgets ficam sem dados; a Siri lê
+  do armazenamento do próprio app e não depende do grupo.
+- **Atalhos:** os atalhos do app não aparecem em "Todos os Atalhos" (só os criados pela pessoa); ficam em
+  Atalhos de Apps › FinAI. A tela agora diz isso.
+- **Validado:** 135 testes iOS e o build das duas variantes no Mac do GitHub. **Não validado:** no iPhone.
+
 **FinAI iOS: pagar o que atrasou e corrigir o valor guardado (02/12/2026).** Pedido depois de testar no
 iPhone. Causas e decisões:
 - **Por que não dava para pagar:** o "Próximos compromissos" do Início (`homeWeek`) filtra de hoje para a
