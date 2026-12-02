@@ -20,6 +20,7 @@ import { dateIn } from '@agent/interpret'
 import { addDays, dm, dmy, fullDate, isValidDate, ymAdd, ymLong, ymOf, type ISODate, type YM } from '@domain/civil'
 import { brl, count } from '@domain/money'
 import { isRecurringSeries, type EditScope } from '@domain/series'
+import { fold } from '@domain/queries'
 import { accountChoices, occurrence, suggestCategory } from '@domain/transactions'
 import { CATEGORIAS, TIPO, type Snapshot, type Transacao } from '@domain/types'
 import { outsideFree, resolveInvoice, wallet } from '@domain/wallet'
@@ -62,11 +63,21 @@ interface Initial {
 
 type Params = { editar?: string; duplicar?: string; mes?: string; conta?: string; valor?: string; descricao?: string; parcelas?: string; data?: string; modo?: string; categoria?: string; tipo?: string }
 
+/**
+ * A conta ou o cartão pedido: igual, ou o nome que contém o outro (a Carteira do iPhone manda
+ * "Nubank Ultravioleta" para o cartão "Nubank", pela automação do Atalhos).
+ */
+function matchAccount(names: string[], wanted: string | undefined): string | null {
+  const w = wanted ? fold(wanted) : ''
+  if (!w) return null
+  return names.find((n) => fold(n) === w) ?? names.find((n) => w.includes(fold(n)) || fold(n).includes(w)) ?? null
+}
+
 function initialFrom(s: Snapshot, today: ISODate, p: Params): Initial {
   const { contas, cartoes } = accountChoices(s)
   const spendable = contas.filter((n) => !wallet(s).contas.find((c) => c.nome === n && outsideFree(c.tipo)))
   const account = spendable[0] ?? contas[0] ?? 'Conta principal'
-  const first = p.conta && [...contas, ...cartoes].includes(p.conta) ? p.conta : account
+  const first = matchAccount([...contas, ...cartoes], p.conta) ?? account
   const other = contas.find((n) => n !== first) ?? ''
   const fields: EntryFields = {
     kind: 'Saída', cents: 0, descricao: '', categoria: CATEGORIAS[0], pagoCom: first, destino: other,

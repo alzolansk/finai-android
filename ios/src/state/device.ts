@@ -15,6 +15,7 @@ const KEYS = {
   bloqueio: 'finai:bloqueio',
   notificacoes: 'finai:notificacoes',
   backup: 'finai:backup-automatico',
+  aoVivo: 'finai:atividade-ao-vivo',
 } as const
 
 /** Os tipos de aviso; "ocultarValores" sai do bloqueio e do "abrir com valores ocultos". */
@@ -34,6 +35,8 @@ interface DeviceState {
   bloqueio: boolean
   notificacoes: NotifyChoices
   backupAuto: boolean
+  /** Fase 13: "Até o salário" e a fatura do dia na tela bloqueada e na Dynamic Island. */
+  aoVivo: boolean
   /** O app está atrás da tela de bloqueio (ligado ao abrir, de novo depois de 60 s fora). */
   locked: boolean
   setLocked: (locked: boolean) => void
@@ -42,6 +45,7 @@ interface DeviceState {
   setBloqueio: (on: boolean) => void
   setNotificacoes: (patch: Partial<NotifyChoices>) => void
   setBackupAuto: (on: boolean) => void
+  setAoVivo: (on: boolean) => void
 }
 
 const save = (key: string, value: string) => void AsyncStorage.setItem(key, value).catch(() => undefined)
@@ -55,6 +59,7 @@ export const useDevice = create<DeviceState>((set, get) => ({
   notificacoes: DEFAULT_CHOICES,
   // Ligado por padrão: a cópia diária é o que salva os dados se a renovação de 7 dias falhar.
   backupAuto: true,
+  aoVivo: true,
   locked: false,
   setLocked: (locked) => set({ locked }),
 
@@ -72,6 +77,7 @@ export const useDevice = create<DeviceState>((set, get) => ({
         bloqueio,
         locked: bloqueio,
         backupAuto: entries.get(KEYS.backup) !== 'false',
+        aoVivo: entries.get(KEYS.aoVivo) !== 'false',
         notificacoes,
       })
     } catch { /* sem armazenamento: padrões */ }
@@ -95,5 +101,9 @@ export const useDevice = create<DeviceState>((set, get) => ({
   setBackupAuto: (on) => {
     set({ backupAuto: on })
     save(KEYS.backup, String(on))
+  },
+  setAoVivo: (on) => {
+    set({ aoVivo: on })
+    save(KEYS.aoVivo, String(on))
   },
 }))

@@ -1,15 +1,28 @@
 # FinAI iOS: compila o .ipa SEM assinatura num Mac do GitHub (grátis em repositório público).
 # Quem assina é o Sideloadly, no Windows, com o Apple ID grátis, na hora de instalar.
 # Rodar: aba Actions › "FinAI iOS (.ipa)" › Run workflow, ou criar uma tag ios-v* (também anexa à release).
+#
+# Opções (Fase 13):
+#  - extensoes: widgets, Live Activity e App Group. Desligue se o Sideloadly recusar o App Group.
+#  - relogio: o app do Apple Watch e a complicação (incerto com a conta grátis).
 name: FinAI iOS (.ipa)
 
 on:
   workflow_dispatch:
+    inputs:
+      extensoes:
+        description: 'Widgets, Live Activity e App Group'
+        type: boolean
+        default: true
+      relogio:
+        description: 'App do Apple Watch e complicação'
+        type: boolean
+        default: false
   push:
     tags: ['ios-v*']
 
 concurrency:
-  group: ios-ipa-${{ github.ref }}
+  group: ios-ipa-${{ github.ref }}-${{ inputs.extensoes }}-${{ inputs.relogio }}
   cancel-in-progress: true
 
 permissions:
@@ -18,7 +31,10 @@ permissions:
 jobs:
   ipa:
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
+    env:
+      FINAI_EXTENSOES: ${{ (github.event_name == 'workflow_dispatch' && !inputs.extensoes) && '0' || '1' }}
+      FINAI_RELOGIO: ${{ (github.event_name == 'workflow_dispatch' && inputs.relogio) && '1' || '0' }}
     defaults:
       run:
         working-directory: ios
@@ -32,21 +48,26 @@ jobs:
           cache-dependency-path: ios/package-lock.json
 
       # O SDK 58 do Expo pede o Xcode mais novo; a imagem do runner traz vários.
+      # O Foundation Models (Fase 12) e o iOS 26 também vêm dele.
       - name: Usar o Xcode mais novo da máquina
         run: |
           XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
           echo "Xcode escolhido: $XCODE"
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcodebuild -version
+          xcodebuild -showsdks | grep -E "iphoneos|watchos" || true
 
       - run: npm ci
 
-      # Gera ios/ios (projeto Xcode) a partir do app.json e roda o pod install.
+      # Gera ios/ios (projeto Xcode) a partir do app.json/app.config.js e roda o pod install.
       - name: expo prebuild
-        run: npx expo prebuild --platform ios --clean
+        run: |
+          echo "extensoes=$FINAI_EXTENSOES relogio=$FINAI_RELOGIO"
+          npx expo prebuild --platform ios --clean
         env:
           CI: 1
 
+      # Sem -sdk: cada alvo usa o SDK dele (o app do relógio é watchOS).
       - name: Compilar sem assinatura
         run: |
           WORKSPACE=$(ls -d ios/*.xcworkspace | head -1)
@@ -55,10 +76,14 @@ jobs:
           set -o pipefail
           xcodebuild \
             -workspace "$WORKSPACE" -scheme "$SCHEME" \
-            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tail -200
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*(Finai|FinAI|Relogio|Widgets|Intents)|\*\* BUILD" | tail -300
+
+      - name: Erros do build
+        if: failure()
+        run: grep -n -B2 -A6 "error:" build.log | head -400 || tail -300 build.log
 
       - name: Empacotar FinAI.ipa
         run: |
@@ -66,12 +91,13 @@ jobs:
           rm -rf Payload FinAI.ipa
           mkdir Payload
           cp -R "$APP" Payload/
+          echo "Conteúdo:"; ls Payload/*.app/PlugIns Payload/*.app/Watch 2>/dev/null || true
           zip -qry FinAI.ipa Payload
           ls -lh FinAI.ipa
 
       - uses: actions/upload-artifact@v4
         with:
-          name: FinAI-ipa
+          name: FinAI-ipa${{ env.FINAI_EXTENSOES == '0' && '-sem-extensoes' || '' }}${{ env.FINAI_RELOGIO == '1' && '-com-relogio' || '' }}
           path: ios/FinAI.ipa
           retention-days: 30
 

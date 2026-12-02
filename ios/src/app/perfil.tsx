@@ -195,6 +195,15 @@ export default function Perfil() {
       </View>
 
       <View>
+        <SectionHeader title="No iPhone" />
+        <Panel style={{ paddingVertical: 4 }}>
+          <LinkRow icon={icons.import} label="Importar fatura ou extrato" onPress={() => router.push('/importar')} />
+          <Divider />
+          <LinkRow icon={icons.widget} label="Widgets, Siri e relógio" onPress={() => router.push('/ecossistema')} />
+        </Panel>
+      </View>
+
+      <View>
         <SectionHeader title="Aparência" />
         <Panel style={{ paddingVertical: 4 }}>
           {THEMES.map(({ pref: option, label }, index) => (

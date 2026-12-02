@@ -9,6 +9,7 @@ import { contribute } from '@data/commands'
 import type { Draft } from '@data/draft'
 import { goalAsks, isOpenReserve } from '@domain/goals'
 import { brl } from '@domain/money'
+import { fold } from '@domain/queries'
 import { outsideFree } from '@domain/wallet'
 
 import { Button, EmptyState, Panel, TextAction, Txt } from '@/components/base'
@@ -20,17 +21,35 @@ import { useFinance } from '@/state/finance'
 import { useTheme } from '@/theme/theme'
 
 export default function Guardar() {
-  const { id } = useLocalSearchParams<{ id?: string }>()
+  const { id, meta, valor } = useLocalSearchParams<{ id?: string; meta?: string; valor?: string }>()
   const { snapshot: s, balances, today } = useFinance()
-  const goal = s.objetivos.find((o) => String(o.id) === id) ?? null
+  // Da Siri ("R$ 500 para a Reserva"): a meta pelo nome e o valor já preenchido.
+  const open = s.objetivos.filter((o) => o.concluidoEm == null)
+  const byName = meta ? open.find((o) => fold(o.nome) === fold(meta)) ?? open.find((o) => fold(o.nome).includes(fold(meta)) || fold(meta).includes(fold(o.nome))) : undefined
+  const [picked, setPicked] = useState<number | null>(null)
+  const goal = s.objetivos.find((o) => String(o.id) === id || o.id === picked) ?? byName ?? null
   const ask = goal ? goalAsks([goal], today)[0]?.monthlyCents ?? 0 : 0
   // Vale-refeição e investimento ficam fora: o aporte e a parcela saem do dinheiro do livre.
   const names = balances.contas.filter((a) => !outsideFree(a.conta.tipo)).map((a) => a.conta.nome)
   const [conta, setConta] = useState(balances.principal ?? names[0] ?? '')
-  const [cents, setCents] = useState(0)
+  const [cents, setCents] = useState(() => {
+    const n = Number(valor)
+    return Number.isSafeInteger(n) && n > 0 ? n : 0
+  })
   const { busy, error, write } = useWrite()
   const { valuesHidden } = useTheme()
-  if (!goal) return <Sheet title="Guardar" size="medium"><EmptyState text="Essa meta não existe mais" /></Sheet>
+  if (!goal) {
+    return (
+      <Sheet title="Guardar" size="medium">
+        {open.length ? (
+          <Panel style={{ gap: 8 }}>
+            <Txt t="smallStrong" color="textSecondary">{meta ? `Não achei a meta "${meta}". Em qual guardar?` : 'Em qual meta guardar?'}</Txt>
+            <Choices label="Meta" options={open.map((o) => o.nome)} selected="" onChange={(n) => setPicked(open.find((o) => o.nome === n)?.id ?? null)} />
+          </Panel>
+        ) : <EmptyState text={id ? 'Essa meta não existe mais' : 'Você ainda não tem metas'} detail="Crie uma em Planejar › Metas." />}
+      </Sheet>
+    )
+  }
   const run = (d: Draft) => contribute(d, goal.id, cents, conta, today, goal.rev)
   const after = goal.valorGuardadoCentavos + cents
   const reserve = isOpenReserve(goal)

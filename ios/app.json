@@ -19,7 +19,54 @@
         "CFBundleDisplayName": "FinAI",
         "ITSAppUsesNonExemptEncryption": false,
         "UIFileSharingEnabled": true,
-        "LSSupportsOpeningDocumentsInPlace": true
+        "LSSupportsOpeningDocumentsInPlace": true,
+        "FinAIAppGroup": "group.com.finai.app.ios",
+        "NSSupportsLiveActivities": true,
+        "CFBundleDevelopmentRegion": "pt-BR",
+        "CFBundleLocalizations": [
+          "pt-BR"
+        ],
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Fatura ou extrato",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.comma-separated-values-text",
+              "public.plain-text",
+              "org.openxmlformats.spreadsheetml.sheet",
+              "com.adobe.pdf",
+              "public.image",
+              "com.finai.ofx",
+              "public.json"
+            ]
+          }
+        ],
+        "UTImportedTypeDeclarations": [
+          {
+            "UTTypeIdentifier": "com.finai.ofx",
+            "UTTypeDescription": "Extrato OFX",
+            "UTTypeConformsTo": [
+              "public.data",
+              "public.text"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "ofx",
+                "qfx"
+              ],
+              "public.mime-type": [
+                "application/x-ofx",
+                "application/vnd.intu.qfx"
+              ]
+            }
+          }
+        ]
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.finai.app.ios"
+        ]
       }
     },
     "android": {
@@ -55,7 +102,17 @@
         {
           "enableRemoteNotifications": false
         }
-      ]
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O FinAI lê a foto da fatura no próprio aparelho para importar as compras.",
+          "cameraPermission": "O FinAI usa a câmera para fotografar a fatura e ler as compras no próprio aparelho.",
+          "microphonePermission": false
+        }
+      ],
+      "./plugins/with-finai-intents",
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": true,
