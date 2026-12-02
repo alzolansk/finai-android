@@ -31,7 +31,11 @@ O que entrou está em `planning-ios.md` › Fases 11 a 14 › Implementação. D
   app não abriria em iOS anterior ao 26.
 - **Relógio fora do build padrão:** cada alvo gasta um App ID (10 por semana na conta grátis) e a
   instalação de app de relógio pelo Sideloadly é incerta; o `.ipa` padrão não arrisca o resto.
-- **O que o build do Actions pegou:** ver a seção "Conferido" abaixo e o histórico do branch.
+- **Build no Actions (02/12, macos-latest, Xcode mais novo):** as duas variantes compilaram de primeira,
+  sem aviso do compilador nos arquivos novos: o `.ipa` padrão (23 MB) com `PlugIns/FinAIWidgets.appex`, e
+  o completo (25 MB) com `Watch/FinAIRelogio.app`. A disparada manual pela API foi recusada nesta sessão;
+  a conferência usou um gatilho temporário no push do branch (`ios-ci-branch.yml`, removido antes da main).
+  Se a complicação ficou embutida dentro do app do relógio não foi conferido.
 - **Validado:** 264 testes web (5 novos de OFX e extrato), 133 iOS (importação no SQLite, modelo do
   aparelho no roteador, resumo dos widgets e Live Activity, entrada do relógio, 2 anos de dados), `tsc`,
   lint, `expo prebuild` no Linux com os 4 alvos, build no Mac do GitHub e o roteiro no navegador (390 px):

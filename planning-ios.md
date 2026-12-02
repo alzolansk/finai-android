@@ -772,8 +772,9 @@ Implementação (02/12):
   Apple ID grátis é incerta e cada alvo gasta um App ID.
 - **App Group e conta grátis:** se o Sideloadly não assinar o App Group, os widgets pedem para abrir o app
   (Perfil mostra "Sem App Group"); o workflow tem a opção "extensoes" desligada para gerar o app sem eles.
-- **Conferido:** prebuild com os quatro alvos no Linux e o build no Mac do GitHub (ver Fase 14). **Não
-  validado:** nada no iPhone nem no relógio; as frases da Siri em português.
+- **Conferido:** prebuild com os quatro alvos no Linux e o build no Mac do GitHub nas duas variantes (padrão
+  com o widget, 23 MB; completo com o relógio, 25 MB), sem aviso do compilador. **Não validado:** nada no
+  iPhone nem no relógio; as frases da Siri em português; a complicação embutida no app do relógio.
 
 ### Fase 14 · Finalização (versão 1.0) — M
 
