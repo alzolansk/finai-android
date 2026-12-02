@@ -11,6 +11,7 @@ import { count } from '@domain/money'
 import { Button, Divider, Panel, SectionHeader, Txt } from '@/components/base'
 import { BackupPreview } from '@/components/backup'
 import { Notice } from '@/components/form'
+import { shareCsv } from '@/data/auto-backup'
 import { pickBackup, shareBackup } from '@/data/backup-files'
 import { errorMessage, useApp } from '@/state/app'
 import { useTheme } from '@/theme/theme'
@@ -87,6 +88,14 @@ export function DataSettings() {
               onPress={() => void run(async () => `Backup gerado: ${await shareBackup(snapshot)}.`)} />
             <Button label="Importar backup do Android" disabled={busy}
               onPress={() => void run(async () => { const d = await pickBackup(); if (d) setDecoded(d) })} />
+          </Panel>
+        )}
+        {decoded ? null : (
+          <Panel style={{ gap: 10 }}>
+            <Txt t="bodyStrong">Planilha</Txt>
+            <Txt t="small" color="textMuted">Os lançamentos em CSV, para abrir no Numbers, no Excel ou no Google Planilhas. Não volta para o app: para isso, use o backup.</Txt>
+            <Button label="Exportar CSV" disabled={busy || snapshot.transacoes.length === 0}
+              onPress={() => void run(async () => `Planilha gerada: ${await shareCsv(snapshot)}.`)} />
           </Panel>
         )}
         {msg ? <Notice text={valuesHidden ? (msg.tone === 'bad' ? 'Não foi possível concluir a ação.' : 'Ação concluída.') : msg.text} tone={msg.tone} /> : null}

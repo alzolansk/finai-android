@@ -52,5 +52,36 @@ export function MultiChoices({ label, options, selected, onChange }: {
 
 const styles = StyleSheet.create({
   group: { flexDirection: 'row', flexWrap: 'wrap', gap: space.chip },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  step: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   chip: { minHeight: 44, paddingHorizontal: 9, paddingVertical: 5, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
 })
+
+/**
+ * − valor + (dia do mês, dia útil, porcentagem). Para o VoiceOver é um controle ajustável: deslizar
+ * para cima ou para baixo muda o valor e lê o texto do `format`.
+ */
+export function NumberStepper({ label, value, min, max, step = 1, format = String, onChange }: {
+  label: string; value: number; min: number; max: number; step?: number; format?: (n: number) => string; onChange: (n: number) => void
+}) {
+  const c = useColors()
+  const set = (n: number) => onChange(Math.min(max, Math.max(min, n)))
+  const button = (delta: number, text: string) => (
+    <MotionPressable accessibilityRole="button" accessibilityLabel={`${delta < 0 ? 'Diminuir' : 'Aumentar'} ${label.toLowerCase()}`}
+      accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      disabled={delta < 0 ? value <= min : value >= max} onPress={() => set(value + delta)}
+      style={[styles.step, { backgroundColor: c.surfaceMuted, opacity: (delta < 0 ? value <= min : value >= max) ? 0.4 : 1 }]}>
+      <Txt t="titleSmall" color="iris">{text}</Txt>
+    </MotionPressable>
+  )
+  return (
+    <View accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: format(value) }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => set(value + (e.nativeEvent.actionName === 'increment' ? step : -step))}
+      style={styles.stepper}>
+      {button(-step, '−')}
+      <Txt t="bodyStrong" style={{ minWidth: 92, textAlign: 'center' }}>{format(value)}</Txt>
+      {button(step, '+')}
+    </View>
+  )
+}

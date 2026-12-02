@@ -17,7 +17,7 @@ import { Badge, Divider, IconButton, icons, MoneyRow, Panel, ProgressTrack, Txt 
 import { Choices } from '@/components/controls'
 import { Notice } from '@/components/form'
 import { MotionPressable } from '@/components/motion'
-import { movementRow } from '@/format'
+import { movementRow, speakMoney } from '@/format'
 import { useColors, useTheme } from '@/theme/theme'
 import { radius } from '@/theme/type'
 
@@ -160,7 +160,7 @@ export function StepProjection({ p }: { p: FlowProjection }) {
         <Txt t="small" color="textSecondary">até {dm(p.end)}</Txt>
       </View>
       {valuesHidden ? <Txt t="small" financial>Valores do gráfico</Txt> : (
-        <View accessible accessibilityRole="image" accessibilityLabel={summary}>
+        <View accessible accessibilityRole="image" accessibilityLabel={speakMoney(summary)}>
           <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
             {p.negative ? <Line x1={0} y1={y(0)} x2={W} y2={y(0)} stroke={c.error} strokeWidth={1} /> : null}
             <Line x1={0} y1={y(p.marginCents)} x2={W} y2={y(p.marginCents)} stroke={c.warning} strokeDasharray="4 4" />
@@ -232,7 +232,7 @@ export function MonthLowsChart({ months, marginCents }: { months: MonthLow[]; ma
   const line = (pick: (m: MonthLow) => number) => months.map((m, i) => `${i ? 'L' : 'M'} ${x(i)} ${y(pick(m))}`).join(' ')
   const label = months.map((m) => `${ymLong(m.month)}: sem a compra ${brl(m.withoutCents)}, com a compra ${brl(m.withCents)}`).join('; ')
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={`Menor saldo de cada mês. ${label}`} style={{ gap: 4 }}>
+    <View accessible accessibilityRole="image" accessibilityLabel={speakMoney(`Menor saldo de cada mês. ${label}`)} style={{ gap: 4 }}>
       <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
         <Line x1={0} y1={y(marginCents)} x2={W} y2={y(marginCents)} stroke={c.warning} strokeDasharray="4 4" />
         <Path d={line((m) => m.withoutCents)} fill="none" stroke={c.textMuted} strokeWidth={1.6} strokeDasharray="5 4" />

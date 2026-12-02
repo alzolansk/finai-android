@@ -12,12 +12,12 @@ import { payBill, payDebtInstallment, makeRecurring, reopenBill } from '@data/co
 import type { Movement } from '@domain/cashflow'
 import { dm, type ISODate } from '@domain/civil'
 import { HOME_PERIODS, yearExtremes, yearHeadline, type HomeBalances, type HomePeriod, type InboxItem, type PeriodFlow } from '@domain/home'
-import { brl, brlSigned } from '@domain/money'
+import { brl, brlSigned, brlSpoken } from '@domain/money'
 import type { Snapshot } from '@domain/types'
 
 import { Badge, Button, Divider, Icon, icons, MoneyRow, Panel, TextAction, Txt } from '@/components/base'
 import { Choices } from '@/components/controls'
-import { dateMark, movementRow } from '@/format'
+import { dateMark, movementRow, speakMoney } from '@/format'
 import { errorMessage, useApp, type NewAction } from '@/state/app'
 import { dismiss } from '@/state/home'
 import { useColors, useTheme } from '@/theme/theme'
@@ -46,6 +46,7 @@ const commit = <R,>(spec: NewAction<R>) => useApp.getState().commit(spec)
 // ── saldo hoje · menor saldo · depois do salário ────────────────────────
 
 export function BalanceStrip({ b }: { b: HomeBalances }) {
+  const { valuesHidden } = useTheme()
   const items = [
     { label: 'Saldo hoje', cents: b.todayCents, note: 'em conta' },
     { label: 'Menor saldo', cents: b.lowest.cents, note: dm(b.lowest.date) },
@@ -55,7 +56,7 @@ export function BalanceStrip({ b }: { b: HomeBalances }) {
     <Panel style={styles.strip}>
       {items.map((item, i) => (
         <View key={item.label} style={[styles.stripCell, i > 0 && styles.stripDivider]}
-          accessible accessibilityLabel={`${item.label}, ${item.note}`}>
+          accessible accessibilityLabel={`${item.label}: ${valuesHidden ? 'valor oculto' : brlSpoken(item.cents)}, ${item.note}`}>
           <Txt t="label" color="textSecondary" numberOfLines={2}>{item.label.toUpperCase()}</Txt>
           <Txt t="smallStrong" financial color={item.cents < 0 ? 'error' : 'textPrimary'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
             style={{ fontSize: 14 }}>
@@ -89,8 +90,8 @@ export function FlowPanel({ flow, onPeriod }: { flow: PeriodFlow; onPeriod: (p: 
       {valuesHidden ? null : flow.inCents === 0 && flow.outCents === 0 ? (
         <Txt t="small" color="textSecondary">Nenhum movimento neste período.</Txt>
       ) : (
-        <View accessible accessibilityRole="image" accessibilityLabel={summary + '. ' + flow.bars.map((b) =>
-          `${b.longLabel}: entrada ${brl(b.inCents)}, saída ${brl(b.outCents)}${b.partial ? ', com previsão' : ''}`).join('; ')}>
+        <View accessible accessibilityRole="image" accessibilityLabel={speakMoney(summary + '. ' + flow.bars.map((b) =>
+          `${b.longLabel}: entrada ${brl(b.inCents)}, saída ${brl(b.outCents)}${b.partial ? ', com previsão' : ''}`).join('; '))}>
           <Svg width="100%" height={110} viewBox={`0 0 310 ${H + 4}`} preserveAspectRatio="none">
             <Line x1={0} y1={H} x2={310} y2={H} stroke={c.borderSubtle} />
             {flow.bars.map((b, i) => {

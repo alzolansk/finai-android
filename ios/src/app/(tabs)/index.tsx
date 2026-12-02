@@ -11,7 +11,7 @@ import { StyleSheet, View } from 'react-native'
 import type { FreeToSpend } from '@domain/cashflow'
 import { dayMonthLong, dm } from '@domain/civil'
 import { periodFlow, type HomeBalances, type HomePeriod } from '@domain/home'
-import { brl, count } from '@domain/money'
+import { brl, brlSpoken, count } from '@domain/money'
 
 import { Badge, Divider, EmptyState, HeroAmount, Icon, IconButton, icons, MoneyRow, Panel, ProgressTrack, SectionHeader, TextAction, Txt } from '@/components/base'
 import { TabScreen } from '@/components/chrome'
@@ -19,14 +19,18 @@ import { BalanceStrip, ConfirmBadge, FlowPanel, InboxCard, WeekRow } from '@/com
 import { MotionPressable } from '@/components/motion'
 import { longToday, monthsText } from '@/format'
 import { useFinance } from '@/state/finance'
+import { firstName, useDevice } from '@/state/device'
 import { restoreDismissed, useHome } from '@/state/home'
 import { useTheme } from '@/theme/theme'
 
 const NOTICES_SHOWN = 3
 
-function greeting(now = new Date()): string {
+/** "Boa tarde, Ana": o nome do Perfil, que fica só no aparelho. */
+function greeting(nome: string, now = new Date()): string {
   const h = now.getHours()
-  return h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'
+  const hello = h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'
+  const name = firstName(nome)
+  return name ? `${hello}, ${name}` : hello
 }
 
 export default function Inicio() {
@@ -39,8 +43,9 @@ export default function Inicio() {
   const notices = allNotices ? home.inbox : home.inbox.slice(0, NOTICES_SHOWN)
   const flow = useMemo(() => periodFlow(f.snapshot, period, f.today), [f.snapshot, period, f.today])
   const principal = f.balances.principal
+  const nome = useDevice((d) => d.nome)
   return (
-    <TabScreen title={greeting()} date={longToday(f.today)} actions={
+    <TabScreen title={greeting(nome)} date={longToday(f.today)} actions={
       <>
         <IconButton label={valuesHidden ? 'Mostrar valores' : 'Ocultar valores'}
           icon={valuesHidden ? icons.eyeOff : icons.eye} onPress={toggleValues} />
@@ -151,7 +156,7 @@ function FreeCard({ free, b }: { free: FreeToSpend; b: HomeBalances }) {
   return (
     <Panel style={{ gap: 9 }}>
       <MotionPressable accessibilityRole="button" aria-expanded={details}
-        accessibilityLabel={`${heading}. ${valuesHidden ? 'Valor oculto' : brl(amount)}. ${details ? 'Esconder' : 'Ver'} a conta do livre`}
+        accessibilityLabel={`${heading}. ${valuesHidden ? 'Valor oculto' : brlSpoken(amount)}. ${details ? 'Esconder' : 'Ver'} a conta do livre`}
         onPress={() => setDetails(!details)} style={{ gap: 2 }}>
         <View style={styles.line}>
           <Txt t="support" color={shortfall ? 'error' : 'textSecondary'} style={{ flex: 1 }}>{heading}</Txt>

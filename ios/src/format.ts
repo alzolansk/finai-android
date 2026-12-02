@@ -44,3 +44,5 @@ export function monthYear(ym: string): string {
   const [y, m] = ym.split('-')
   return `${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(m) - 1]}/${y.slice(2)}`
 }
+
+export { speakMoney } from '@/speak'

@@ -42,6 +42,26 @@ textos; o que é nativo (Face ID, notificação, SQLite) só vale no iPhone.
    7 dias. Expirar não apaga os dados; reassinar com o mesmo Apple ID devolve tudo.
 
 Limites da conta grátis: até 3 apps instalados assim e 10 App IDs por semana.
+## Perfil, segurança e notificações (Fase 10)
+
+- **Perfil** (`src/app/perfil.tsx`): nome (só no aparelho, `src/state/device.ts`, nunca entra em prompt),
+  renda (`src/app/renda.tsx`: dia fixo ou Nº dia útil, divisão em adiantamento e saldo, comando
+  `saveIncome`), margem − / + de R$ 50, categorias e orçamentos (`src/app/categorias.tsx`), aparência.
+- **Bloqueio** (`src/components/app-lock.tsx`, `src/data/auth.ts`): Face ID ou código pelo
+  `expo-local-authentication`; volta a pedir depois de 60 s fora; capa sobre a tela fora do primeiro
+  plano. Nunca fecha o app: sem senha no aparelho ou com erro do sistema, abre. Só liga depois de um
+  desbloqueio que funcionou.
+- **Notificações locais** (`src/data/notifications.ts`, plano em `../web/src/domain/notify.ts`): o app
+  agenda os próximos 7 dias ao abrir, ao sair e depois de gravar (`src/state/lifecycle.ts`). O plugin
+  do `expo-notifications` vai com `enableRemoteNotifications: false`: sem o `aps-environment`, que a
+  conta grátis não assina. Na demonstração nada é agendado.
+- **Backup automático** (`src/data/auto-backup.ts`): `Documents/Backups`, visível em Arquivos › No meu
+  iPhone › FinAI (`UIFileSharingEnabled` no `app.json`); só a base pessoal, app vazio não grava, 7 cópias.
+  No Expo Go a pasta é a do Expo Go; a pasta do FinAI só aparece no `.ipa`.
+- **CSV** em Perfil › Seus dados (`../web/src/domain/csv.ts`).
+- **Acessibilidade:** `Txt financial` lê os valores por extenso (`src/speak.ts`), os gráficos têm resumo,
+  os − / + são controles ajustáveis e o contraste AA dos textos é conferido em teste (`contrast.test.ts`).
+
 **Nunca troque o `bundleIdentifier` (`com.finai.app.ios`)**: com outro id o iPhone instala outro
 app, e os dados ficam no antigo.
 

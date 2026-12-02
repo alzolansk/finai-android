@@ -14,6 +14,7 @@ import { UndoBar } from '@/components/undo'
 import { accountStyle, cardStyle, invoiceStatusText, invoiceToPay, Row } from '@/components/wallet'
 import { useFinance } from '@/state/finance'
 import { useColors } from '@/theme/theme'
+import { speakMoney } from '@/speak'
 
 export default function Carteira() {
   const c = useColors()
@@ -116,7 +117,7 @@ function Line({ label, cents }: { label: string; cents: number }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <Txt t="bodyStrong" style={{ flex: 1 }}>{label}</Txt>
-      <Txt t="bodyStrong" financial accessibilityLabel={`${label}: ${brl(cents)}`}>{brl(cents)}</Txt>
+      <Txt t="bodyStrong" financial accessibilityLabel={speakMoney(`${label}: ${brl(cents)}`)}>{brl(cents)}</Txt>
     </View>
   )
 }

@@ -2,9 +2,10 @@ import { SymbolView, type SymbolViewProps } from 'expo-symbols'
 import type { ReactNode } from 'react'
 import { StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native'
 
-import { brl } from '@domain/money'
+import { brl, brlSpoken } from '@domain/money'
 
 import { MotionPressable } from '@/components/motion'
+import { speakMoney } from '@/speak'
 import type { Colors } from '@/theme/colors'
 import { useColors, useTheme } from '@/theme/theme'
 import { maxFontSizeMultiplier, radius, space, type, type TypeName } from '@/theme/type'
@@ -19,9 +20,11 @@ type FinaiTextProps = TextProps & {
 export function Txt({ t = 'body', color = 'textPrimary', style, children, financial, ...props }: FinaiTextProps) {
   const { colors, valuesHidden } = useTheme()
   const hidden = financial && valuesHidden
+  // Valor em texto simples é lido por extenso; texto composto (com outros Txt dentro) passa a própria label.
+  const spoken = financial && !hidden && props.accessibilityLabel == null && typeof children === 'string' ? speakMoney(children) : props.accessibilityLabel
   return (
     <Text maxFontSizeMultiplier={maxFontSizeMultiplier} {...props}
-      accessibilityLabel={hidden ? 'valor oculto' : props.accessibilityLabel}
+      accessibilityLabel={hidden ? 'valor oculto' : spoken}
       style={[type[t], { color: colors[color] }, financial && styles.amount, style]}>
       {hidden ? '••••' : children}
     </Text>
@@ -32,7 +35,7 @@ export function HeroAmount({ cents, color = 'textPrimary' }: { cents: number; co
   const value = brl(cents)
   const [whole, decimals] = value.replace('R$ ', '').split(',')
   return (
-    <Txt t="hero" color={color} financial accessibilityLabel={value}
+    <Txt t="hero" color={color} financial accessibilityLabel={brlSpoken(cents)}
       maxFontSizeMultiplier={1.55} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.45}>
       <Txt t="titleSmall" color="textSecondary">R$ </Txt>
       {whole}

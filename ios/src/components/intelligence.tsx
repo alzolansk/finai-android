@@ -21,6 +21,7 @@ import { agent, CHAT_CONTEXT, sendToAgent } from '@/state/intelligence'
 import { categoryStyle } from '@/theme/categories'
 import { useColors, useTheme } from '@/theme/theme'
 import { radius } from '@/theme/type'
+import { speakMoney } from '@/speak'
 
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 const dayLabel = (d: ISODate) => (d === todayLocal() ? `hoje, ${dm(d)}` : `${WEEKDAYS[weekday(d)]}, ${dm(d)}`)
@@ -246,7 +247,7 @@ function BuyCard({ card, text }: { card: Extract<Card, { kind: 'compra' }>; text
         <Txt t="small" color="textSecondary" financial>{card.parcelas > 1 ? `${card.parcelas}x de ${brl(card.parcelaCentavos)}` : `À vista, ${brl(card.valorCentavos)}`}</Txt>
       </View>
       <Txt t="support">{maskMoney(body, valuesHidden)}</Txt>
-      <View accessible accessibilityLabel={`Menor saldo de cada mês, com e sem a compra. ${card.meses.map((m) => `${shortMonth(m.month)}: ${brl(m.withCents)}`).join('; ')}`}
+      <View accessible accessibilityLabel={speakMoney(`Menor saldo de cada mês, com e sem a compra. ${card.meses.map((m) => `${shortMonth(m.month)}: ${brl(m.withCents)}`).join('; ')}`, valuesHidden)}
         style={styles.bars}>
         {card.meses.map((m) => (
           <View key={m.month} style={styles.barCol}>
@@ -334,7 +335,7 @@ function IncreaseCard({ card, text, busy }: { card: Extract<Card, { kind: 'subir
           <Txt t="label" color="textSecondary" style={styles.td}>VAR.</Txt>
         </View>
         {card.linhas.map((l) => (
-          <View key={l.categoria} style={styles.tr} accessible accessibilityLabel={`${l.categoria}: ${brl(l.beforeCents)} em ${MONTHS_PT[Number(card.previous.slice(5, 7)) - 1]}, ${brl(l.nowCents)} agora`}>
+          <View key={l.categoria} style={styles.tr} accessible accessibilityLabel={speakMoney(`${l.categoria}: ${brl(l.beforeCents)} em ${MONTHS_PT[Number(card.previous.slice(5, 7)) - 1]}, ${brl(l.nowCents)} agora`, valuesHidden)}>
             <Txt t="smallStrong" style={styles.tdName} numberOfLines={1}>{l.categoria}</Txt>
             <Txt t="small" color="textSecondary" style={styles.td}>{reais(l.beforeCents)}</Txt>
             <Txt t="small" style={styles.td}>{reais(l.nowCents)}</Txt>
