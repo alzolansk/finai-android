@@ -32,16 +32,24 @@ textos; o que é nativo (Face ID, notificação, SQLite) só vale no iPhone.
 
    ```powershell
    gh workflow run ios-ipa.yml --ref main
+   gh workflow run ios-ipa.yml --ref main -f relogio=true      # com o app do Apple Watch
+   gh workflow run ios-ipa.yml --ref main -f extensoes=false   # sem widgets e App Group
    ```
 
-2. Baixe o artefato **FinAI-ipa** da execução (é um zip com o `FinAI.ipa` dentro).
+   Opções (Fase 13): **extensoes** (ligada) põe os widgets, a Live Activity e o App Group;
+   **relogio** (desligada) põe o app do Apple Watch e a complicação. Desligue "extensoes" só se o
+   Sideloadly recusar o App Group: o app instala sem os widgets.
+
+2. Baixe o artefato **FinAI-ipa** da execução (é um zip com o `FinAI.ipa` dentro; com as opções, o
+   nome diz `-com-relogio` ou `-sem-extensoes`).
 3. iPhone no cabo, **Sideloadly** aberto: arraste o `FinAI.ipa`, escolha o seu Apple ID e Start.
    Na primeira vez: Ajustes › Geral › VPN e Gerenciamento de Dispositivos › confiar no seu Apple ID,
    e Ajustes › Privacidade e Segurança › **Modo de Desenvolvedor** ligado (o iPhone reinicia).
 4. Deixe a **renovação automática** do Sideloadly ligada: com o Apple ID grátis o app expira em
    7 dias. Expirar não apaga os dados; reassinar com o mesmo Apple ID devolve tudo.
 
-Limites da conta grátis: até 3 apps instalados assim e 10 App IDs por semana.
+Limites da conta grátis: até 3 apps instalados assim e 10 App IDs por semana. Cada extensão gasta um
+App ID na primeira instalação: o app com widgets usa 2; com o relógio, 4.
 ## Perfil, segurança e notificações (Fase 10)
 
 - **Perfil** (`src/app/perfil.tsx`): nome (só no aparelho, `src/state/device.ts`, nunca entra em prompt),
@@ -68,6 +76,49 @@ app, e os dados ficam no antigo.
 O ícone instalado é o novo monograma em íris. O iOS seleciona a variante escura ou tingida de
 acordo com a aparência da Tela de Início. A cor da variante tingida, inclusive bordô, vem do iOS.
 
+## Importar fatura e extrato (Fase 11)
+
+- **Folha Importar** (`src/app/importar.tsx`, Perfil › No iPhone ou a ação de importar): Arquivo do banco
+  (CSV, XLSX, OFX, PDF), Foto da fatura, Fotografar agora e Backup do Android. Revisão com "6 novos" ou
+  "0 novos, 6 já estavam no app", fatura de cartão ou extrato de conta, efeito no livre e desfazer.
+- **Leitura:** o motor compartilhado (`../web/src/domain/importer/read.ts`) decide o formato; PDF e foto
+  passam pelo módulo Swift (`modules/finai-native`: PDFKit e Vision, no aparelho). No Expo Go e no
+  navegador, PDF e foto avisam que precisam do `.ipa`; CSV, XLSX e OFX funcionam em todo lugar.
+- **De outro app:** Compartilhar › FinAI (ou "Abrir com") manda o arquivo para a folha
+  (`src/app/+native-intent.tsx`).
+- Teste: `src/state/__tests__/import.test.ts` (as faturas de `../samples/` e o extrato OFX no SQLite).
+
+## Modelo do iPhone (Fase 12)
+
+Num iPhone com iOS 26 e Apple Intelligence ligada, o Intelligence entende as perguntas pelo modelo da
+Apple, no aparelho e sem internet (`src/data/apple-ai.ts`, `modules/finai-native/ios/AppleIntelligence.swift`).
+Ele vem antes das chaves no roteador; pedido longo ou falha vão para a primeira chave. Perfil ›
+Intelligence mostra o estado e deixa desligar. Só no `.ipa`.
+
+## Widgets, Siri, Live Activity e relógio (Fase 13)
+
+- **O resumo** (`src/state/glance.ts`): o app calcula e formata o livre, as próximas contas, a meta e o mês
+  e grava no App Group `group.com.finai.app.ios` ao abrir, ao sair e depois de gravar
+  (`src/data/ecosystem.ts`, `src/state/lifecycle.ts`). O Swift só desenha. Com bloqueio ou valores ocultos,
+  sai "••••".
+- **Siri e Atalhos** (`native/intents/FinaiIntents.swift`, posto no alvo do app pelo
+  `plugins/with-finai-intents.js`): "Quanto posso gastar no FinAI", "Lançar gasto no FinAI", "Posso
+  comprar no FinAI", "Guardar dinheiro no FinAI", "Próximas contas no FinAI". Os que gravam só abrem a tela
+  preenchida (`finai://lancar?valor=…`).
+- **Widgets e Live Activity** (`targets/widget/`, pelo `@bacons/apple-targets`): pequeno, médio, objetivo,
+  grande e tela bloqueada; "Até o salário" e a fatura do dia na Dynamic Island.
+- **Apple Watch** (`targets/relogio/`, `targets/relogio-complicacao/`): só com `FINAI_RELOGIO=1`.
+- O passo a passo para a pessoa está em Perfil › Widgets, Siri e relógio (`src/app/ecossistema.tsx`).
+- Conferir o projeto Xcode no PC sem Mac: `npx expo prebuild --platform ios --clean --no-install` (gera
+  `ios/ios`, fora do git) e procure os alvos `FinAIWidgets`, `FinAIRelogio` no `project.pbxproj`.
+
+## Versão 1.0 (Fase 14)
+
+Paridade com o Android em `../docs/PARIDADE-IOS.md` (com a coluna para marcar no iPhone), desempenho com
+2 anos de dados e robustez em `src/data/__tests__/release.test.ts`, privacidade no `../PRIVACY.md`. Quando
+a semana de uso só com o iPhone passar: `git tag ios-v1.0 && git push origin ios-v1.0` gera o `.ipa` e a
+release.
+
 ## Verificações
 
 ```powershell
@@ -90,6 +141,11 @@ compartilhado antes de gastar um build na nuvem.
 | `src/data/` | SQLite: `schema.ts` (tabelas e migrações, nunca destrutivas, versão em `PRAGMA user_version`), `store.ts` (`SqliteStore`: ler, gravar uma ação numa transação, desfazer, substituir tudo), `sqlite.ts` (o `expo-sqlite`, um arquivo por espaço), `backup-files.ts` (escolher o backup em Arquivos e exportar pela folha de compartilhar). |
 | `src/state/app.ts` | Estado (Zustand): espaço aberto (base pessoal ou demonstração), snapshot em memória relido depois de cada gravação, `commit`, `undo`, última ação para o "Desfazer". |
 | `src/state/finance.ts` | Os números das telas, calculados pelo motor compartilhado sobre o snapshot (o livre sempre pela visão `engine(s)`, sem vale e investimento). |
+| `src/native/finai.ts` | O módulo Swift próprio visto do JavaScript; `null` no Expo Go e no navegador. |
+| `modules/finai-native/` | Módulo Swift (Expo Modules): PDF e foto, modelo da Apple, App Group, Live Activity, ponte com o relógio. |
+| `targets/` | Alvos nativos extras (`@bacons/apple-targets`): `widget/` (widgets e Live Activity), `relogio/` e `relogio-complicacao/`. |
+| `native/intents/` + `plugins/` | App Intents da Siri e o plugin que os põe no alvo do app no prebuild. |
+| `app.config.js` | Liga e desliga as extensões e o relógio no build (`FINAI_EXTENSOES`, `FINAI_RELOGIO`). |
 | `../web/src/domain/` | **Motor compartilhado com o FinAI Web** (`@domain/*`): saldo, projeção, livre, séries, backup, importador. Não copie: importe. |
 | `../web/src/data/` | **Comandos compartilhados** (`@data/*`): `draft.ts` (rascunho, gravar e desfazer), `commands.ts` (as únicas funções que mudam dados), `demo.ts`. Nunca importe o `store.ts` de lá (é IndexedDB). O `metro.config.js` observa as duas pastas e resolve o `fflate` pelo `node_modules` daqui. |
 

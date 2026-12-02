@@ -56,7 +56,7 @@ export default function Ecossistema() {
         <Txt t="small" color="textMuted">Nenhum atalho grava sozinho: lançar, guardar e simular abrem a tela do FinAI preenchida, e o sim é o Salvar de lá.</Txt>
       </Section>
 
-      <Section icon={icons.card} title="Pagou com o iPhone? Lança sozinho">
+      <Section icon={icons.card} title="Pagou com o iPhone? A compra vem preenchida">
         {WALLET_STEPS.map((step, i) => (
           <View key={step} style={styles.step}>
             <View style={[styles.num, { backgroundColor: c.irisSoft }]}><Txt t="label" color="iris">{String(i + 1)}</Txt></View>

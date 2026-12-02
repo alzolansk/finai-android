@@ -208,3 +208,31 @@ confirmação, substituindo todos os dados do aparelho numa transação.
   **Não cifra os dados**: evita que alguém com o celular desbloqueado abra o app, não protege
   contra quem tem acesso de depuração ao aparelho.
 - **Sugestão de conta fixa e ritmo das metas**: cálculo local sobre os lançamentos; não usam IA.
+
+## FinAI para iPhone (Fases 0 a 14, até 02/12/2026)
+
+O app do iPhone (`ios/`) segue as mesmas regras: cálculo no aparelho, IA só escolhe a ferramenta e
+redige, nenhuma escrita sem o sim. O que é diferente:
+
+- **Onde ficam os dados:** SQLite no contêiner do app (`expo-sqlite`), sem criptografia própria;
+  protegido pela proteção de dados do iOS (o aparelho com código). Entra no backup do iPhone no
+  iCloud quando ele está ligado nos Ajustes.
+- **Chaves de IA:** Keychain (`expo-secure-store`, `WHEN_UNLOCKED_THIS_DEVICE_ONLY`): não vão para
+  outro iPhone nem para o backup do FinAI.
+- **Modelo da Apple no aparelho (Fase 12):** Foundation Models, sem rede. Recebe o mesmo prompt
+  mínimo dos provedores (a mensagem, a data, os nomes de categorias, contas, cartões e metas),
+  nunca valores. Fica primeiro no roteador; os provedores com chave só recebem o pedido se ele
+  falhar ou não existir no aparelho.
+- **Importar (Fase 11):** CSV, XLSX e OFX são lidos pelo motor; PDF e foto pelo PDFKit e pelo
+  Vision da Apple, no aparelho. Nada vai para servidor. A foto da fatura pede acesso às Fotos ou à
+  câmera só na hora de escolher; o arquivo vindo de outro app é copiado para o temporário do app.
+- **Widgets, Siri, Live Activity e relógio (Fase 13):** o app grava um resumo já formatado (livre,
+  próximas contas, meta e mês) no App Group `group.com.finai.app.ios`, que só os alvos do próprio
+  FinAI leem. Com o bloqueio ou "abrir com valores ocultos" ligado, o resumo sai com "••••" no lugar
+  dos valores: o widget, a tela bloqueada e a Siri não mostram dinheiro sem abrir o app. O relógio
+  recebe o mesmo resumo pelo WatchConnectivity (direto entre os aparelhos, sem servidor) e manda
+  de volta só o valor, a categoria e a data do que foi lançado lá.
+- **Atalhos da Siri:** "quanto posso gastar" responde com o resumo; lançar, guardar e simular só
+  abrem a tela do FinAI preenchida.
+- **Notificações:** só locais, agendadas no aparelho; sem push remoto. Com o bloqueio, sem valores.
+- **Logs:** o app do iPhone não escreve log com dado financeiro (nenhum `console.log` em `ios/src`).

@@ -7,6 +7,39 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS, Fases 11 a 14: importar, modelo do iPhone, ecossistema Apple e finalização (02/12/2026).**
+O que entrou está em `planning-ios.md` › Fases 11 a 14 › Implementação. Decisões e causas:
+- **Leitura de arquivo no motor, plataforma injetada:** a detecção de formato e as mensagens de erro eram
+  do web (`files/read.ts`); viraram `domain/importer/read.ts` com `Extractors` para PDF e OCR, e o web
+  passou a usar a mesma função. Assim o iPhone e o web dão os mesmos erros e o mesmo resultado nos mesmos
+  bytes. O agrupamento dos trechos em linhas (`linesFromRuns`) também é um só: o Swift só devolve texto
+  com posição.
+- **Sem `TextDecoder`:** o Hermes não garante o decodificador; UTF-8 estrito e Windows-1252 escritos à
+  mão (OFX de banco antigo vem com `CHARSET:1252`).
+- **Extrato de conta é regra nova:** o Android só importa fatura. Pagamento da fatura do cartão no
+  extrato vem desmarcado, porque no FinAI o pagamento entra pela Carteira; marcar os dois tiraria o valor
+  duas vezes do saldo. Importação de extrato guarda `faturaId: 0`, `destino: 'extrato'` e a conta em
+  `cartao` para não mudar o formato do backup.
+- **Siri no alvo do app, não numa extensão:** os atalhos que abrem uma tela precisam do
+  `UIApplication.shared.open`, que extensão não tem, e o `AppShortcutsProvider` precisa estar no app.
+  O `_shared` do apple-targets põe o arquivo no app e na extensão ao mesmo tempo (não compila); por isso
+  o plugin próprio `with-finai-intents.js`.
+- **Nenhuma conta no Swift:** widgets, Siri, Live Activity e relógio leem um resumo já formatado pelo
+  motor (`glance.ts`). Só a contagem de dias até o salário é refeita no widget, pela data, para não ficar
+  velha de um dia para o outro sem o app abrir.
+- **Foundation Models ligado fraco** (`weak_frameworks` e `-disable-autolink-framework`): ligado forte, o
+  app não abriria em iOS anterior ao 26.
+- **Relógio fora do build padrão:** cada alvo gasta um App ID (10 por semana na conta grátis) e a
+  instalação de app de relógio pelo Sideloadly é incerta; o `.ipa` padrão não arrisca o resto.
+- **O que o build do Actions pegou:** ver a seção "Conferido" abaixo e o histórico do branch.
+- **Validado:** 264 testes web (5 novos de OFX e extrato), 133 iOS (importação no SQLite, modelo do
+  aparelho no roteador, resumo dos widgets e Live Activity, entrada do relógio, 2 anos de dados), `tsc`,
+  lint, `expo prebuild` no Linux com os 4 alvos, build no Mac do GitHub e o roteiro no navegador (390 px):
+  importar o OFX de exemplo pela tela (6 novos, R$ 383,55, o livre caindo o mesmo valor) e as telas novas.
+- **Não validado:** nada no iPhone: PDF e foto (PDFKit/Vision), arquivo vindo de outro app, modelo da
+  Apple, frases da Siri em português, automação da Carteira, widgets e App Group com a conta grátis, Live
+  Activity, relógio.
+
 **FinAI iOS, Fase 10: Perfil, segurança e notificações (02/12/2026).**
 O que entrou está em `planning-ios.md` › Fase 10 › Implementação. Decisões e causas:
 - **Dia útil = dia de banco, sem sábado.** A conta trabalhista conta o sábado, mas o dinheiro só cai em

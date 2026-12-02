@@ -177,6 +177,19 @@ Apple ID grátis. Sem EAS.
   Conferido: 259 testes web, 118 iOS, `expo export` iOS e o roteiro no navegador (390 px, claro e escuro).
   **Não validado:** nada no iPhone (Face ID, notificação com o app fechado, pasta em Arquivos só no `.ipa`).
 
+- **Fases 11 a 14 (02/12):** detalhe em `planning-ios.md` (Implementação de cada fase) e `docs/HISTORICO.md`.
+  **11 Importar:** OFX no motor (`importer/ofx.ts`), leitura compartilhada com o web (`importer/read.ts`,
+  PDF e OCR injetados), extrato de conta (`importStatement`), folha Importar com foto e "Compartilhar ›
+  FinAI"; PDF e foto pelo módulo Swift `ios/modules/finai-native` (PDFKit, Vision). **12:** modelo da Apple
+  no aparelho como primeiro provedor (`apple-ai.ts`, ligado fraco). **13:** resumo formatado no App Group
+  (`state/glance.ts`), App Intents da Siri no alvo do app (`plugins/with-finai-intents.js`), widgets e Live
+  Activity (`ios/targets/widget`, `@bacons/apple-targets`), relógio só com `FINAI_RELOGIO=1`. **14:**
+  `docs/PARIDADE-IOS.md`, `release.test.ts` (2 anos de dados, backup estragado, troca de iPhone),
+  `PRIVACY.md`. **O Swift só compila no Mac do GitHub** (workflow `ios-ipa.yml`, opções `extensoes` e
+  `relogio`). Conferido: 264 testes web, 133 iOS, prebuild com os 4 alvos e o build no Actions.
+  **Não validado:** nada no iPhone (PDF/foto, modelo da Apple, Siri, widgets, Live Activity, relógio, App
+  Group com a conta grátis); a tag `ios-v1.0` espera a semana de uso.
+
 ## Regras que continuam valendo
 
 Decisões do usuário e do projeto. Não reabra sem pedir.

@@ -24,7 +24,10 @@ seção 4 diz o que fazemos no lugar.
 | 8 · Planejar › Orçamento e Metas | implementada (01/12); conferida no Node e no navegador, falta no iPhone |
 | 9 · Intelligence | implementada (01/12); conferida no Node e no navegador sem chave de IA. Falta no iPhone, com teclado e ditado, e com uma chave real. Barra nativa do iOS (D8) a conferir no iPhone |
 | 10 · Perfil, segurança e notificações | implementada (02/12); conferida no Node e no navegador. Falta no iPhone: Face ID, notificação chegando com o app fechado e o backup em Arquivos (este só no `.ipa`) |
-| 11 – 14 | não começadas; decisões do design respondidas (seção 5) |
+| 11 · Importar fatura e extrato | implementada (02/12); conferida no Node e no navegador (CSV, XLSX, OFX). PDF e foto só no `.ipa` (módulo Swift) |
+| 12 · Intelligence no aparelho | implementada (02/12); conferida no Node com modelo falso. Falta num iPhone com Apple Intelligence, em modo avião |
+| 13 · Ecossistema Apple | implementada (02/12): Siri/Atalhos, automação da Carteira, widgets, Live Activity e relógio (opcional). Compilada no Mac do GitHub; falta instalar no iPhone |
+| 14 · Finalização | implementada (02/12) no que não depende do iPhone: paridade em `docs/PARIDADE-IOS.md`, desempenho e robustez em teste, privacidade e docs. Falta a semana de uso e a tag `ios-v1.0` |
 
 ## 1. Decisões (não reabra sem pedir)
 
@@ -672,6 +675,33 @@ Implementação (02/12):
 **Pronto quando:** as faturas de `samples/` (CSV, XLSX, PDF, PNG) importam as mesmas 6 linhas
 (R$ 383,55) e reimportar marca tudo como já importado.
 
+Implementação (02/12):
+- **Motor compartilhado:** o OFX (1.x SGML e 2.x XML) em `web/src/domain/importer/ofx.ts`; a decisão de
+  formato e a leitura saem de `web/src/files/read.ts` para `web/src/domain/importer/read.ts`, com o texto
+  de PDF e o OCR injetados (`Extractors`): pdf.js e Tesseract no web, PDFKit e Vision no iPhone. UTF-8
+  estrito com volta para Windows-1252 sem `TextDecoder` (o Hermes não garante).
+- **Extrato de conta (regra nova):** `analyzeStatement` e o comando `importStatement`. Saída vira gasto,
+  entrada vira recebimento avulso ("Renda", `extra`), já acontecidos; o pagamento da fatura do cartão vem
+  desmarcado (no FinAI ele entra ao pagar a fatura na Carteira, senão sairia duas vezes). A importação
+  guarda `destino: 'extrato'`. O OFX diz se é cartão (`CCSTMTRS`) ou conta; nos outros formatos a
+  pessoa escolhe na revisão.
+- **Módulo Swift próprio** (`ios/modules/finai-native`, Expo Modules): `readPdf` (texto por linha com a
+  posição; sem camada de texto, as páginas viram imagem e passam pelo Vision), `recognizeImage` (foto,
+  com a orientação da câmera) e `copyIn` (arquivo vindo de outro app, com o acesso de segurança). Quem
+  junta os trechos em linhas é o motor (`linesFromRuns`), igual no web.
+- **Folha Importar** (`ios/src/app/importar.tsx`, modelo em `ios/src/state/import-model.ts`): Arquivo do
+  banco, Foto da fatura, Fotografar agora (`expo-image-picker`) e Backup do Android; lendo; colunas
+  desconhecidas; revisão com "6 novos" / "0 novos, 6 já estavam no app", fatura ou extrato, cartão ou
+  conta, vencimento (avisa se já passou), efeito no livre, categoria com "usar sempre"; gravado, com
+  "Ver a fatura" e "Desfazer esta importação".
+- **Abrir de outro app:** `CFBundleDocumentTypes` (CSV, texto, XLSX, PDF, imagem, OFX declarado em
+  `UTImportedTypeDeclarations`) e `src/app/+native-intent.tsx`, que manda o `file://` para a folha.
+- **Não feito:** o build de desenvolvimento (`expo-dev-client`, segundo app) não foi criado: o módulo é
+  pequeno e conferido pelo `.ipa`. SQLCipher ("se quiser") ficou de fora.
+- **Pronto quando, conferido:** as faturas de `samples/` em CSV, XLSX e OFX importam as 6 linhas (R$ 383,55)
+  e a reimportação diz "0 novos, 6 já estavam no app" (`ios/src/state/__tests__/import.test.ts`). PDF e PNG
+  dependem do PDFKit/Vision: só no `.ipa`.
+
 ### Fase 12 · Intelligence no aparelho — G · arquitetura · desejável
 
 Módulo Swift com o modelo da Apple no aparelho (Foundation Models) como primeira opção para
@@ -680,6 +710,18 @@ aparelho não tem Apple Intelligence ou para textos longos (Perfil › Intellige
 nenhum número vem do modelo, nenhuma escrita sem sim.
 **Pronto quando:** num iPhone compatível as perguntas da Fase 9 funcionam em modo avião; num
 incompatível o app segue como na Fase 9, sem erro.
+
+Implementação (02/12):
+- `modules/finai-native/ios/AppleIntelligence.swift`: estado do modelo (`SystemLanguageModel.default`)
+  e `LanguageModelSession(instructions:)` com o prompt do sistema do agente. O framework é ligado fraco
+  e protegido por `#if canImport` e `#available(iOS 26)`: o app abre em iPhones sem ele.
+- `ios/src/data/apple-ai.ts`: provedor "Modelo do iPhone" no roteador, antes das chaves. Acima de 9 mil
+  caracteres (a janela do modelo é curta) ou se o aparelho falhar, o roteador passa para a primeira
+  chave; sem chave, a interpretação local. Mesmas travas: nenhum número vem do modelo, nenhuma escrita
+  sem sim.
+- Perfil › Intelligence mostra o estado ("Pronto", "Ligue a Apple Intelligence", "baixando") e deixa
+  desligar o modelo do aparelho.
+- **Não validado:** nenhum iPhone com Apple Intelligence; modo avião.
 
 ### Fase 13 · Ecossistema Apple — G · arquitetura · desejáveis
 
@@ -701,6 +743,38 @@ Em ordem de valor e de risco:
 **Pronto quando:** cada item instalado e funcionando no iPhone, ou registrado aqui como não
 suportado, com o motivo.
 
+Implementação (02/12):
+- **Como os dados saem do app:** `ios/src/state/glance.ts` monta o resumo (livre, até quando, dias até o
+  salário, por dia, próximas contas, meta, mês e orçamento) pelo motor, já formatado; com bloqueio ou
+  valores ocultos sai com "••••". O módulo grava no App Group `group.com.finai.app.ios`
+  (`setSharedState`) e recarrega os widgets; o app faz isso ao abrir, ao sair e depois de gravar
+  (`src/state/lifecycle.ts`). Nenhuma conta no Swift.
+- **1. Siri, Atalhos e App Intents** (`ios/native/intents/FinaiIntents.swift`, posto no alvo do app pelo
+  plugin `ios/plugins/with-finai-intents.js`): "Quanto posso gastar" e "Próximas contas" respondem pelo
+  resumo; "Lançar gasto", "Guardar para uma meta" e "Posso comprar?" abrem `finai://lancar`,
+  `finai://guardar` e `finai://simular` preenchidos (o sim é o Salvar). Frases em português, idioma de
+  desenvolvimento `pt-BR`.
+- **2. Automação da Carteira:** o "Lançar gasto" recebe Valor, Descrição e Cartão do gatilho
+  "Transação"; o Lançar acha o cartão pelo nome ("Nubank Ultravioleta" → "Nubank"). Passo a passo em
+  Perfil › Widgets, Siri e relógio.
+- **3. Widgets** (`ios/targets/widget`, `@bacons/apple-targets`): Livre até o salário (pequeno; médio com
+  as próximas contas e "+ Gasto" por link, não por App Intent), Objetivo, Resumo do mês (grande) e os da
+  tela bloqueada (livre, dias até o salário, próximo compromisso). Dias até o salário contados no widget
+  pela data, para não envelhecer de um dia para o outro.
+- **4. Live Activity e Dynamic Island** (no mesmo alvo): "Até o salário" nos 5 dias antes dele quando o
+  livre por dia fica abaixo de R$ 400 (ou falta dinheiro), e a fatura que vence hoje (`livePlan`). Sem
+  push: só o app aberto cria, atualiza e encerra. A "confirmação de gravação" não virou Live Activity: o
+  aviso com Desfazer dentro do app já faz isso, e fora do app nada é gravado.
+- **5. Apple Watch** (`ios/targets/relogio` e `relogio-complicacao`): livre e dias até o salário, lançar
+  em 3 toques (valor em centavos primeiro, categoria, Lançar), complicação com os dias. O lançamento vai
+  por `transferUserInfo`; o iPhone guarda até o app abrir e grava num comando só, com Desfazer
+  (`ecosystem.ts`). **Só entra com `FINAI_RELOGIO=1`** (opção "relogio" do workflow): a instalação com o
+  Apple ID grátis é incerta e cada alvo gasta um App ID.
+- **App Group e conta grátis:** se o Sideloadly não assinar o App Group, os widgets pedem para abrir o app
+  (Perfil mostra "Sem App Group"); o workflow tem a opção "extensoes" desligada para gerar o app sem eles.
+- **Conferido:** prebuild com os quatro alvos no Linux e o build no Mac do GitHub (ver Fase 14). **Não
+  validado:** nada no iPhone nem no relógio; as frases da Siri em português.
+
 ### Fase 14 · Finalização (versão 1.0) — M
 
 - Paridade: checklist tela a tela contra o Android (cada controle do inventário do
@@ -718,6 +792,16 @@ suportado, com o motivo.
 - Tag `ios-v1.0` gera o `.ipa` final anexado à release.
 **Pronto quando:** você usa só o iPhone por uma semana sem precisar do Android para nada do que
 o app promete.
+
+Implementação (02/12), no que não depende do iPhone:
+- **Paridade:** `docs/PARIDADE-IOS.md`, controle a controle, com a coluna "No iPhone" para a semana de uso.
+- **Desempenho e robustez:** `ios/src/data/__tests__/release.test.ts` (2 anos, mais de 3.600 lançamentos:
+  abrir 10 ms e as telas em menos de 50 ms cada no Node; app vazio; backup cortado; troca de iPhone).
+- **Privacidade:** seção do iPhone no `PRIVACY.md`; nenhum `console.log` em `ios/src`; chaves só no Keychain.
+- **P5 · Acabamento visual:** a folha Importar e a página de Widgets, Siri e relógio usam ícone por fonte
+  e por seção; o resto do app não mudou nesta entrega.
+- **Não feito:** a semana de uso só com o iPhone e a tag `ios-v1.0` (criar a tag gera a release; fica
+  para quando o aceite no iPhone passar).
 
 ## 8. Fora do escopo (decidido)
 

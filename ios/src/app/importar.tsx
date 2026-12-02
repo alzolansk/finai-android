@@ -25,9 +25,9 @@ import { Sheet } from '@/components/sheet'
 import { FreeEffect } from '@/components/wallet'
 import { incoming, pickDocuments, pickPhoto, readPicked, SUPPORTED, type PickedFile } from '@/data/import-files'
 import { useApp, errorMessage } from '@/state/app'
-import { useFinance } from '@/state/finance'
+import { useFinance, useToday } from '@/state/finance'
 import {
-  blocker, changeCard, importCommand, remap, resumoAcao, setCategory, startReview, summarize, switchDestino, toggleItem, type ImportReview,
+  blocker, changeCard, importCommand, readDue, remap, resumoAcao, setCategory, startReview, summarize, switchDestino, toggleItem, type ImportReview,
 } from '@/state/import-model'
 import { categoryStyle } from '@/theme/categories'
 import { useColors, useTheme } from '@/theme/theme'
@@ -138,7 +138,7 @@ export default function Importar() {
   const footer = phase.kind === 'revisar' && review ? (
     <View style={{ gap: 8 }}>
       {erro ? <Notice text={erro} /> : null}
-      <Button primary disabled={busy} label={`Importar ${count(review.itens.filter((i) => i.selected).length, 'linha', 'linhas')}`} onPress={() => void confirm()} />
+      <Button primary disabled={busy || !review.itens.some((i) => i.selected)} label={`Importar ${count(review.itens.filter((i) => i.selected).length, 'linha', 'linhas')}`} onPress={() => void confirm()} />
     </View>
   ) : undefined
 
@@ -303,6 +303,9 @@ function Review({ review, onChange, preview }: { review: ImportReview; onChange:
   const cards = useMemo(() => cardsOf(snapshot), [snapshot])
   const contas = useMemo(() => wallet(snapshot).contas.filter((c) => c.tipo !== 'investimento').map((c) => c.nome), [snapshot])
   const fatura = review.destino === 'fatura'
+  const today = useToday()
+  const due = readDue(review.vencimento, today)
+  const pastDue = fatura && due != null && due < today
   return (
     <>
       <Panel style={{ gap: 6 }}>
@@ -329,6 +332,7 @@ function Review({ review, onChange, preview }: { review: ImportReview; onChange:
             {!cards.includes(review.cartao) ? (
               <Field label={cards.length ? 'Ou outro cartão' : 'Cartão'} value={review.cartao} placeholder="Ex.: Nubank" onChangeText={(t) => onChange({ ...review, cartao: t })} />
             ) : null}
+            {pastDue ? <Notice tone="warn" text="Esse vencimento já passou: a fatura entra como atrasada na Agenda. Se você já pagou, marque como paga em Carteira depois de importar." /> : null}
             <Field label="Vencimento da fatura" value={review.vencimento} placeholder="dd/mm/aaaa" keyboardType="numbers-and-punctuation" maxLength={10}
               hint={review.vencimentoDoDocumento ? 'Lido do documento.' : 'Sugerido pelo cartão ou pela última compra; confira.'}
               onChangeText={(t) => onChange({ ...review, vencimento: t })} />
