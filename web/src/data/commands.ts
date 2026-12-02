@@ -19,6 +19,9 @@ import {
 import {
   VR_DEFAULT_CATEGORIES, accountAllows, findAccount, findCard, nameKey, newAccount, newCard, nextRecharge, outsideFree, resolveInvoice, wallet,
 } from '../domain/wallet'
+import {
+  currentIncome, firstIncomeCompetence, generateIncome, incomeFamily, regenerateIncome, validatePayDay, type IncomeSplit, type PayDay,
+} from '../domain/income'
 import { ConflictError, newId, type Draft } from './draft'
 
 function need(cond: unknown, message: string): asserts cond {
@@ -831,4 +834,53 @@ export function initialSetup(d: Draft, input: InitialSetupInput) {
     addBill(d, { nome: c.nome, valorCentavos: c.valorCentavos, vencimento: due, tipo: 'a_pagar' })
   }
   need(d.changes.size > 0, 'Preencha pelo menos o saldo ou a renda.')
+}
+
+// ── renda (Perfil › Renda, Fase 10 do iOS) ───────────────────────────────
+
+export interface IncomeInput {
+  /** Salário líquido do mês inteiro. */
+  totalCents: number
+  /** Sem divisão: o dia do recebimento (fixo ou N-ésimo dia útil). Com divisão, o do saldo vai em `split.balance`. */
+  pay: PayDay
+  split: IncomeSplit | null
+  conta: string
+  descricao?: string | null
+  today: ISODate
+}
+
+/**
+ * Cria ou troca a renda principal (porta do `IncomePlanner` do Android, com o dia útil). Com renda
+ * já cadastrada, regenera sem tocar no que já foi recebido; sem ela, cria a série a partir do
+ * próximo recebimento.
+ */
+export function saveIncome(d: Draft, input: IncomeInput): { inseridas: number; alteradas: number } {
+  need(Number.isSafeInteger(input.totalCents) && input.totalCents > 0, 'O salário precisa ser maior que zero.')
+  const payError = validatePayDay(input.split ? input.split.balance : input.pay)
+  need(!payError, payError ?? '')
+  if (input.split) need(input.split.advanceDay >= 1 && input.split.advanceDay <= 31, 'O dia do adiantamento vai de 1 a 31.')
+  const conta = input.conta.trim()
+  need(conta, 'Escolha a conta onde a renda cai.')
+  touchAccount(d, conta)
+  const rows = incomeFamily(d.s.transacoes)
+  const descricao = input.descricao?.trim()
+  if (!rows.length) {
+    const template = novaTransacao({
+      data: input.today, descricao: descricao || 'Salário', valorCentavos: input.totalCents, categoria: 'Renda', contaOrigem: conta, tipo: TIPO.Receita,
+    })
+    const start = firstIncomeCompetence(input.split, input.pay, input.today)
+    const rowsNew = generateIncome(template, input.totalCents, input.split, start, input.pay, `renda-${newId()}`)
+    for (const t of rowsNew) d.put('transacoes', t)
+    return { inseridas: rowsNew.length, alteradas: 0 }
+  }
+  const current = currentIncome(d.s.transacoes, input.today)
+  const patch = {
+    contaOrigem: conta,
+    ...(descricao && current && !input.split && !current.split ? { descricao } : {}),
+  }
+  const plan = regenerateIncome(rows, input.totalCents, input.split, input.today, input.pay, patch, () => `renda-${newId()}`)
+  for (const t of plan.delete) d.remove('transacoes', t.id)
+  for (const t of plan.update) d.put('transacoes', t)
+  for (const t of plan.insert) d.put('transacoes', t)
+  return { inseridas: plan.insert.length, alteradas: plan.update.length + plan.delete.length }
 }

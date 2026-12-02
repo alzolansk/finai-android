@@ -4,6 +4,7 @@
  */
 import { type ISODate, type YM, dayOf, isValidDate, isValidYm, lengthOfMonth, ymAdd, ymAtDay, ymLength, ymOf } from './civil'
 import { TIPO, type Transacao } from './types'
+import { nthBusinessDay } from './workdays'
 
 export interface OccurrenceOverride {
   mes: YM
@@ -103,6 +104,8 @@ export function isActiveIn(t: Transacao, month: YM): boolean {
 }
 
 export function regularDate(t: Transacao, month: YM): ISODate {
+  // Renda no N-ésimo dia útil: todo mês pela regra, inclusive o primeiro (iOS/web, Fase 10).
+  if (t.diaUtil) return nthBusinessDay(month, t.diaUtil)
   return month === startMonth(t) ? t.data : ymAtDay(month, Math.min(recurrenceDay(t), ymLength(month)))
 }
 
@@ -111,7 +114,7 @@ export function occurrenceFor(t: Transacao, month: YM): Transacao | null {
   if (!isActiveIn(t, month)) return null
   const o = overridesOf(t).find((x) => x.mes === month)
   if (o?.pulada) return null
-  if (!o) return month === startMonth(t) ? t : { ...t, data: regularDate(t, month) }
+  if (!o) return month === startMonth(t) && !t.diaUtil ? t : { ...t, data: regularDate(t, month) }
   return {
     ...t,
     data: o.data ?? regularDate(t, month),
@@ -228,6 +231,7 @@ export function editFrom(series: Transacao, month: YM, change: EntryChange, late
     return {
       update: {
         ...values(series), data: start, diaRecorrencia: dateChanged ? day : series.diaRecorrencia,
+        diaUtil: dateChanged ? null : series.diaUtil ?? null,
         recorrenteAte: end, excecoes: encodeOverrides(rest),
       },
       delete: followers,
@@ -238,6 +242,8 @@ export function editFrom(series: Transacao, month: YM, change: EntryChange, late
   }
   const after: Transacao = {
     ...values(series), id: 0, data: start, recorrenteAte: end, diaRecorrencia: day,
+    // Data escolhida à mão vira dia fixo; sem mudar a data, a regra do dia útil continua.
+    diaUtil: dateChanged ? null : series.diaUtil ?? null,
     excecoes: encodeOverrides(kept), serieId: seriesRoot(series),
   }
   return { update: before, insert: after, delete: followers }

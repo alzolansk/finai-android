@@ -207,6 +207,7 @@ export function decodeBackup(text: string, arquivo: string, now: number): Decode
       importacaoId: typeof extra?.importacaoId === 'string' ? extra.importacaoId : null,
       linhaChave: typeof extra?.linhaChave === 'string' ? extra.linhaChave : null,
       descricaoOriginal: typeof extra?.descricaoOriginal === 'string' ? extra.descricaoOriginal : null,
+      diaUtil: typeof extra?.diaUtil === 'number' && Number.isInteger(extra.diaUtil) && extra.diaUtil >= 1 && extra.diaUtil <= 23 ? extra.diaUtil : null,
       rev: 1,
     }
   })
@@ -409,8 +410,11 @@ export function encodeBackup(s: Snapshot, now: number): string {
       opt(o, 'serieId', t.serieId)
       o.competenciaDeslocamento = t.competenciaDeslocamento
       opt(o, 'rendaGrupo', t.rendaGrupo); opt(o, 'rendaParte', t.rendaParte); opt(o, 'rendaDivisao', t.rendaDivisao)
-      if (t.linhaChave || t.importacaoId || t.descricaoOriginal) {
-        linhas[String(t.id)] = { linhaChave: t.linhaChave ?? null, importacaoId: t.importacaoId ?? null, descricaoOriginal: t.descricaoOriginal ?? null }
+      if (t.linhaChave || t.importacaoId || t.descricaoOriginal || t.diaUtil) {
+        linhas[String(t.id)] = {
+          linhaChave: t.linhaChave ?? null, importacaoId: t.importacaoId ?? null, descricaoOriginal: t.descricaoOriginal ?? null,
+          ...(t.diaUtil ? { diaUtil: t.diaUtil } : {}),
+        }
       }
       return o
     }),

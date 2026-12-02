@@ -44,6 +44,11 @@ export interface Transacao extends Versioned {
   linhaChave?: string | null
   /** Web: descrição exatamente como veio no arquivo. */
   descricaoOriginal?: string | null
+  /**
+   * iOS/web (Fase 10): a série cai no N-ésimo dia útil do mês (`workdays.ts`) em vez do dia fixo.
+   * O Android não conhece: vai no backup em `web.linhas` e lá a série segue no `diaRecorrencia`.
+   */
+  diaUtil?: number | null
 }
 
 export interface Conta extends Versioned {
@@ -306,6 +311,6 @@ export function novaTransacao(p: Partial<Transacao> & Pick<Transacao, 'data' | '
     id: 0, recorrente: false, tipo: TIPO.Gasto, origem: 'manual', faturaId: null, extra: false, rendaPrincipal: false,
     compraId: null, parcelaNumero: null, parcelasTotal: null, objetivoId: null, contaDestino: null, recorrenteAte: null,
     diaRecorrencia: null, excecoes: '', serieId: null, competenciaDeslocamento: 0, rendaGrupo: null, rendaParte: null,
-    rendaDivisao: null, importacaoId: null, linhaChave: null, descricaoOriginal: null, rev: 0, ...p,
+    rendaDivisao: null, importacaoId: null, linhaChave: null, descricaoOriginal: null, diaUtil: null, rev: 0, ...p,
   }
 }
