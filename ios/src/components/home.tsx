@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Svg, { G, Line, Rect } from 'react-native-svg'
 
-import { payBill, payDebtInstallment, makeRecurring, reopenBill } from '@data/commands'
+import { makeRecurring, reopenBill } from '@data/commands'
 import type { Movement } from '@domain/cashflow'
 import { dm, type ISODate } from '@domain/civil'
 import { HOME_PERIODS, yearExtremes, yearHeadline, type HomeBalances, type HomePeriod, type InboxItem, type PeriodFlow } from '@domain/home'
@@ -155,41 +155,35 @@ function Legend({ color, label }: { color: string; label: string }) {
 
 // ── próximos compromissos ───────────────────────────────────────────────
 
-/** Uma linha da semana com Pagar (ou Recebi) e Reabrir. Fatura abre a folha de pagar (escolhe a conta). */
-export function WeekRow({ move, snapshot, today, principal }: { move: Movement; snapshot: Snapshot; today: ISODate; principal: string }) {
+/** Onde se paga um compromisso da Agenda: a folha da conta (ou fatura) ou a da parcela da dívida. */
+export function payTarget(move: Movement): (() => void) | undefined {
+  const src = move.source
+  if (src?.kind === 'conta') return () => router.push({ pathname: '/pagar-fatura', params: { contaId: String(src.c.id) } })
+  if (src?.kind === 'parcela') return () => router.push({ pathname: '/pagar-parcela', params: { id: String(src.p.divida.id) } })
+  return undefined
+}
+
+/**
+ * Uma linha de compromisso com Pagar (ou Recebi) e Reabrir. Pagar abre a folha, onde se escolhe a
+ * conta e quando foi pago (hoje, no vencimento ou outra data); a linha inteira também abre.
+ */
+export function WeekRow({ move, snapshot }: { move: Movement; snapshot: Snapshot; today?: ISODate; principal?: string }) {
   const { busy, error, act } = useAct()
   const src = move.source
+  const open = payTarget(move)
   let action: { label: string; run: () => void } | null = null
   if (src?.kind === 'conta') {
     const c = src.c
     const fatura = snapshot.faturas.some((f) => f.contaId === c.id)
     const paid = c.status === 'pago'
-    if (fatura) action = { label: paid ? 'Ver' : 'Pagar', run: () => router.push({ pathname: '/pagar-fatura', params: { contaId: String(c.id) } }) }
-    else if (paid) {
+    if (paid && !fatura) {
       action = { label: 'Reabrir', run: () => void act(() => commit({ tipo: 'reabrir_conta', resumo: `${c.nome}: pagamento reaberto`, run: (d) => reopenBill(d, c.id, c.rev) })) }
-    } else {
-      const receive = c.tipo === 'a_receber'
-      action = {
-        label: receive ? 'Recebi' : 'Pagar',
-        run: () => void act(() => commit({
-          tipo: receive ? 'receber_conta' : 'pagar_conta', resumo: `${c.nome}: ${receive ? 'recebida' : 'paga'} hoje`,
-          run: (d) => payBill(d, c.id, today, c.rev, receive ? null : principal),
-        })),
-      }
-    }
-  } else if (src?.kind === 'parcela') {
-    const p = src.p
-    action = {
-      label: 'Pagar',
-      run: () => void act(() => commit({
-        tipo: 'pagar_parcela', resumo: `${p.divida.nome}: parcela paga hoje`, run: (d) => payDebtInstallment(d, p.divida.id, principal, today, p.divida.rev),
-      })),
-    }
-  }
+    } else if (open) action = { label: paid ? 'Ver' : c.tipo === 'a_receber' ? 'Recebi' : 'Pagar', run: open }
+  } else if (src?.kind === 'parcela' && open) action = { label: 'Pagar', run: open }
   return (
     <View>
       <View style={styles.weekRow}>
-        <View style={{ flex: 1 }}><MoneyRow {...movementRow(move)} dateMark={dateMark(move.date)} /></View>
+        <View style={{ flex: 1 }}><MoneyRow {...movementRow(move)} dateMark={dateMark(move.date)} onPress={open} /></View>
         {action ? <TextAction label={busy ? '…' : action.label} onPress={action.run} /> : null}
       </View>
       {error ? <Txt t="small" color="error" accessibilityRole="alert">{error}</Txt> : null}
@@ -219,16 +213,13 @@ export function InboxCard({ item, snapshot, today, principal }: { item: InboxIte
   const drop = () => void act(() => dismiss(item, today))
   const actions: { label: string; primary?: boolean; run: () => void }[] = []
   const src = item.movement?.source
-  if (item.kind === 'conta' && src?.kind === 'conta') {
-    const conta = src.c
-    if (snapshot.faturas.some((f) => f.contaId === conta.id)) actions.push({ label: 'Pagar fatura', primary: true, run: () => router.push({ pathname: '/pagar-fatura', params: { contaId: String(conta.id) } }) })
-    else actions.push({ label: 'Já paguei', primary: true, run: () => void act(() => commit({ tipo: 'pagar_conta', resumo: `${conta.nome}: paga hoje`, run: (d) => payBill(d, conta.id, today, conta.rev, principal) })) })
-  } else if (item.kind === 'conta' && src?.kind === 'parcela') {
-    const p = src.p
-    actions.push({ label: 'Já paguei', primary: true, run: () => void act(() => commit({ tipo: 'pagar_parcela', resumo: `${p.divida.nome}: parcela paga hoje`, run: (d) => payDebtInstallment(d, p.divida.id, principal, today, p.divida.rev) })) })
-  } else if (item.kind === 'entrada' && src?.kind === 'conta') {
-    const conta = src.c
-    actions.push({ label: 'Recebi', primary: true, run: () => void act(() => commit({ tipo: 'receber_conta', resumo: `${conta.nome}: recebida hoje`, run: (d) => payBill(d, conta.id, today, conta.rev) })) })
+  const open = item.movement ? payTarget(item.movement) : undefined
+  if (item.kind === 'conta' && src?.kind === 'conta' && open) {
+    actions.push({ label: snapshot.faturas.some((f) => f.contaId === src.c.id) ? 'Pagar fatura' : 'Já paguei', primary: true, run: open })
+  } else if (item.kind === 'conta' && src?.kind === 'parcela' && open) {
+    actions.push({ label: 'Já paguei', primary: true, run: open })
+  } else if (item.kind === 'entrada' && src?.kind === 'conta' && open) {
+    actions.push({ label: 'Recebi', primary: true, run: open })
   } else if (item.kind === 'fixo' && item.fixed) {
     const t = item.fixed.latest
     actions.push({

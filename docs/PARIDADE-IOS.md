@@ -14,6 +14,8 @@ iPhone ainda**: a coluna "No iPhone" fica para você marcar na semana de uso.
 | Hoje › visão do ano | Início › gráfico › Ano | `yearOverview` | feito (golden a regerar no PC) | ☐ |
 | Agenda › mês, dia, atrasado, Pago | Planejar › Fluxo (calendário) | `plan.ts`, `monthMovements` | feito | ☐ |
 | Agenda › fatura com itens, Pagar / Reabrir | Carteira › cartão › Pagar fatura | `payBill`, `reopenBill` (`pagoCom`) | feito | ☐ |
+| Agenda › conta/parcela atrasada, pagar no dia certo | Início e Fluxo › Em atraso › Pagar (no vencimento, hoje ou outra data) | `overdueCommitments`, `pay-goals.test.ts` | feito (02/12, pedido no iPhone) | ☐ |
+| Planos › editar meta › Saldo atual | Editar meta › Quanto está guardado hoje | `saveGoal` com `guardadoCentavos` | feito (02/12, pedido no iPhone) | ☐ |
 | Agenda › Posso comprar? | Simular (círculo da barra) | `PurchaseSimulatorV2`, `resolveInvoice` | feito | ☐ |
 | + Lançar (gasto, entrada, transferência, cartão, parcelas, repetir) | círculo › Lançar | `addEntry`, `addCardPurchase` (`entry.test.ts`) | feito | ☐ |
 | + frase ("mercado 35,90 ontem") | Lançar › Escrever ou ditar | intérprete do agente | feito | ☐ |

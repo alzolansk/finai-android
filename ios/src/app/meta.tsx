@@ -1,6 +1,7 @@
 /**
  * Nova meta ou editar uma (Fase 8): nome, com valor ou reserva contínua, prazo pelo mês, aporte
- * mensal planejado da reserva e os itens (passagens, hotel…). O que a meta pede por mês aparece
+ * mensal planejado da reserva, quanto já está guardado (corrige sem mexer nas contas) e os itens
+ * (passagens, hotel…). O que a meta pede por mês aparece
  * antes de salvar. Concluir, reabrir e excluir ficam aqui. Os textos digitados ficam como estão e
  * só viram número ao salvar.
  */
@@ -34,6 +35,7 @@ export default function Meta() {
   const [kind, setKind] = useState<(typeof KINDS)[number]>(goal && goal.valorAlvoCentavos <= 0 ? KINDS[1] : KINDS[0])
   const [alvo, setAlvo] = useState(goal && goal.valorAlvoCentavos > 0 ? moneyInput(goal.valorAlvoCentavos) : '')
   const [aporte, setAporte] = useState(goal?.aporteMensalCentavos ? moneyInput(goal.aporteMensalCentavos) : '')
+  const [guardado, setGuardado] = useState(goal ? moneyInput(goal.valorGuardadoCentavos) : '')
   const [prazo, setPrazo] = useState(goal ? ymOf(goal.prazo) : ymAdd(ymOf(today), 12))
   const [itens, setItens] = useState<ItemText[]>((goal?.itens ?? []).map((i) => ({ id: i.id, nome: i.nome, valor: moneyInput(i.valorCentavos), feito: i.feito })))
   const [typing, setTyping] = useState(false)
@@ -43,7 +45,8 @@ export default function Meta() {
   const alvoCents = parseMoney(alvo) ?? 0
   const itemsCents = itens.reduce((a, i) => a + (parseMoney(i.valor) ?? 0), 0)
   const months = Math.max(1, ymDiff(ymOf(today), prazo))
-  const missing = Math.max(0, alvoCents - (goal?.valorGuardadoCentavos ?? 0))
+  const guardadoCents = guardado.trim() ? parseMoney(guardado) : 0
+  const missing = Math.max(0, alvoCents - (guardadoCents ?? goal?.valorGuardadoCentavos ?? 0))
   const close = () => router.back()
 
   const setItem = (i: number, patch: Partial<ItemText>) => setItens(itens.map((x, n) => (n === i ? { ...x, ...patch } : x)))
@@ -51,6 +54,7 @@ export default function Meta() {
     if (!continua && (alvoCents <= 0)) return setError('Digite o valor da meta (ou use a soma dos itens).')
     const aporteCents = aporte.trim() ? parseMoney(aporte) : 0
     if (aporteCents == null) return setError('O aporte mensal não é um valor válido.')
+    if (guardadoCents == null) return setError('O valor guardado não é um valor válido.')
     const list: ItemMeta[] = []
     for (const i of itens) {
       if (!i.nome.trim()) continue
@@ -62,7 +66,7 @@ export default function Meta() {
       tipo: goal ? 'editar_meta' : 'nova_meta', resumo: goal ? `Meta ${nome.trim()} atualizada` : `Meta criada: ${nome.trim()}`,
       run: (d) => saveGoal(d, {
         id: goal?.id, rev: goal?.rev, nome, valorAlvoCentavos: continua ? 0 : alvoCents, prazo: ymEnd(prazo), continua,
-        aporteMensalCentavos: aporteCents, itens: list,
+        aporteMensalCentavos: aporteCents, itens: list, guardadoCentavos: guardadoCents,
       }),
     }, close)
   }
@@ -94,6 +98,14 @@ export default function Meta() {
             ) : null}
           </>
         )}
+        <Field label={goal ? 'Quanto está guardado hoje' : 'Já tenho guardado (opcional)'} value={guardado} onChangeText={setGuardado}
+          placeholder="R$ 0,00" keyboardType="decimal-pad" {...focus}
+          hint={goal
+            ? 'Corrige o número (para mais ou para menos) sem mexer no saldo das contas. Para guardar dinheiro novo, use Guardar.'
+            : 'O que já está separado para esta meta. Não sai do saldo das contas.'} />
+        {goal && guardadoCents != null && guardadoCents !== goal.valorGuardadoCentavos ? (
+          <Txt t="small" color="textSecondary" financial>De {brl(goal.valorGuardadoCentavos)} para {brl(guardadoCents)} ao salvar.</Txt>
+        ) : null}
       </Panel>
 
       <Panel style={{ gap: 10 }}>

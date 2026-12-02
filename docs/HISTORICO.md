@@ -7,6 +7,23 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS: pagar o que atrasou e corrigir o valor guardado (02/12/2026).** Pedido depois de testar no
+iPhone. Causas e decisões:
+- **Por que não dava para pagar:** o "Próximos compromissos" do Início (`homeWeek`) filtra de hoje para a
+  frente, pela data de vencimento; a conta que venceu sem ser marcada saía da lista e só aparecia como
+  "Atrasado" no Fluxo, onde as linhas de conta e parcela não abriam nada. `overdueCommitments` busca até
+  12 meses para trás o que tem status "Atrasado" (conta, fatura, parcela de dívida).
+- **Pagar no vencimento:** quem esqueceu de marcar quase sempre pagou no dia. A folha já abre em "No
+  vencimento" quando a conta está atrasada; assim o histórico do saldo fica como foi. Nunca no futuro.
+  `payBill` e `payDebtInstallment` já recebiam a data; só a tela fixava hoje.
+- **"Já paguei" do aviso e "Pagar" do Início** deixaram de gravar direto com a conta principal: abrem a
+  folha (conta de onde saiu e data). "Reabrir" continua direto.
+- **Valor guardado:** porta do "Saldo atual" do `GoalEditScreen` do Android: troca o número sem criar
+  movimento, então o saldo das contas e o livre não mudam. Abaixo do alvo, a meta concluída reabre.
+- **Validado:** 267 testes web (3 novos), 134 iOS (1 novo) e o roteiro no navegador (390 px): reabrir a
+  fatura de novembro da demonstração, vê-la em "Em atraso", pagar no vencimento e ela sair; corrigir a
+  reserva de R$ 800 para R$ 1.980. **Não validado:** no iPhone.
+
 **FinAI iOS, Fases 11 a 14: importar, modelo do iPhone, ecossistema Apple e finalização (02/12/2026).**
 O que entrou está em `planning-ios.md` › Fases 11 a 14 › Implementação. Decisões e causas:
 - **Leitura de arquivo no motor, plataforma injetada:** a detecção de formato e as mensagens de erro eram

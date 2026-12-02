@@ -4,6 +4,7 @@ import { View } from 'react-native'
 
 import { dmy, isValidDate, ymAdd, ymAtDay, ymLong, ymOf, type ISODate, type YM } from '@domain/civil'
 import { brl, count } from '@domain/money'
+import { overdueCommitments } from '@domain/home'
 import { flowCalendar, flowProjection, incomeCommitment } from '@domain/plan'
 import { categorySpent, WATCH_ACTIVE, WATCH_CATEGORY } from '@domain/watches'
 import { setWatchState } from '@data/commands'
@@ -14,6 +15,7 @@ import { Choices } from '@/components/controls'
 import {
   BudgetHeader, BudgetRow, CapacityPanel, ConflictCard, DebtPanel, GoalPanel, InstallmentRow, PrepayCard, Rows, SubscriptionRow,
 } from '@/components/goals'
+import { payTarget, WeekRow } from '@/components/home'
 import { CommitmentPanel, DayDetail, MonthCalendar, StepProjection } from '@/components/plan'
 import { Notice } from '@/components/form'
 import { useWrite } from '@/components/wallet'
@@ -51,6 +53,7 @@ function Flow({ finance, day: asked }: { finance: Finance; day: ISODate | null }
   const projection = useMemo(() => flowProjection(s, today), [s, today])
   const cal = useMemo(() => flowCalendar(s, today, month), [s, today, month])
   const commitment = useMemo(() => incomeCommitment(s, month, today), [s, month, today])
+  const overdue = useMemo(() => overdueCommitments(s, today), [s, today])
   const day = cal.days.find((d) => d.date === selected) ?? cal.days[0]
   const tightest = projection.tightest.date
   const changeMonth = (by: -1 | 1 | 0) => {
@@ -60,6 +63,20 @@ function Flow({ finance, day: asked }: { finance: Finance; day: ISODate | null }
   }
   return (
     <>
+      {overdue.length ? (
+        <View>
+          <SectionHeader title={overdue.length === 1 ? 'Em atraso' : `Em atraso (${overdue.length})`} />
+          <Panel style={{ paddingVertical: 2 }}>
+            {overdue.map((move, index) => (
+              <View key={`atraso-${move.date}-${move.descricao}-${index}`}>
+                {index > 0 ? <Divider /> : null}
+                <WeekRow move={move} snapshot={s} />
+              </View>
+            ))}
+          </Panel>
+          <Txt t="small" color="textSecondary" style={{ marginTop: 6 }}>Já pagou? Toque e marque o dia em que pagou: o saldo fica como foi.</Txt>
+        </View>
+      ) : null}
       <MonthCalendar cal={cal} today={today} selected={day.date} tightest={ymOf(tightest) === month ? tightest : null}
         onSelect={setSelected} onMonth={changeMonth} />
       <DayDetail day={day} today={today} />
@@ -73,7 +90,7 @@ function Flow({ finance, day: asked }: { finance: Finance; day: ISODate | null }
             {cal.days.flatMap((d) => d.movements).map((move, index) => (
               <View key={`${move.date}-${move.descricao}-${index}`}>
                 {index > 0 ? <Divider /> : null}
-                <MoneyRow {...movementRow(move)} dateMark={dateMark(move.date)} />
+                <MoneyRow {...movementRow(move)} dateMark={dateMark(move.date)} onPress={payTarget(move)} />
               </View>
             ))}
           </Panel>

@@ -190,6 +190,14 @@ Apple ID grátis. Sem EAS.
   **Não validado:** nada no iPhone (PDF/foto, modelo da Apple, Siri, widgets, Live Activity, relógio, App
   Group com a conta grátis); a tag `ios-v1.0` espera a semana de uso.
 
+- **Correções do uso no iPhone (02/12):** conta, fatura e parcela de dívida que venceram sem marcar
+  apareciam como "Atrasado" sem lugar para pagar (o `homeWeek` começa em hoje). Agora `overdueCommitments`
+  (`web/src/domain/home.ts`) põe "Em atraso" no Início e no Planejar › Fluxo; toda linha de conta ou
+  parcela abre a folha de pagar, que passou a servir para conta, fatura e "Recebi", com **quando foi
+  pago** (no vencimento, hoje ou outra data; `components/paid-on.tsx`). Meta e reserva ganharam
+  "Quanto está guardado hoje" (`saveGoal` com `guardadoCentavos`, como o "Saldo atual" do Android:
+  corrige o número sem criar movimento). 267 testes web, 134 iOS. **Não validado:** no iPhone.
+
 ## Regras que continuam valendo
 
 Decisões do usuário e do projeto. Não reabra sem pedir.

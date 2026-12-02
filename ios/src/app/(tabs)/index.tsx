@@ -82,6 +82,19 @@ export default function Inicio() {
 
       <View>
         <SectionHeader title="Próximos compromissos" action="Fluxo" onAction={() => router.navigate({ pathname: '/planejar', params: { secao: 'Fluxo' } })} />
+        {home.overdue.length ? (
+          <View style={{ marginBottom: 10, gap: 6 }}>
+            <Txt t="smallStrong" color="error">{home.overdue.length === 1 ? 'Em atraso: toque para pagar' : `${home.overdue.length} em atraso: toque para pagar`}</Txt>
+            <Panel style={{ paddingVertical: 2 }}>
+              {home.overdue.map((move, index) => (
+                <View key={`atraso-${move.date}-${move.descricao}-${index}`}>
+                  {index > 0 ? <Divider /> : null}
+                  <WeekRow move={move} snapshot={f.snapshot} />
+                </View>
+              ))}
+            </Panel>
+          </View>
+        ) : null}
         {home.week.length === 0 ? (
           <EmptyState text="Nenhum compromisso nos próximos 7 dias" action="Lançar" onAction={() => router.push('/lancar')} />
         ) : (

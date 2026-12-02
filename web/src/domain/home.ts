@@ -70,6 +70,19 @@ export function homeWeek(s: Snapshot, today: ISODate): Movement[] {
     .map((w) => w.m)
 }
 
+/**
+ * O que venceu e continua em aberto: contas a pagar e a receber, faturas e parcelas de dívida, de
+ * até 12 meses para trás, pela data de vencimento. O `homeWeek` começa em hoje; sem esta lista,
+ * o que atrasou só aparecia como "Atrasado" no Fluxo, sem lugar para pagar.
+ */
+export function overdueCommitments(s: Snapshot, today: ISODate): Movement[] {
+  const v = spendable(s)
+  return monthMovements(v.contas, v.transacoes, v.dividas, today, 13, ymAdd(ymOf(today), -12))
+    .filter((m) => m.status === 'Atrasado' && (m.source?.kind === 'conta' || m.source?.kind === 'parcela'))
+    .map((m) => (m.source?.kind === 'conta' ? { ...m, date: m.source.c.vencimento } : m))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.cents - b.cents))
+}
+
 // ── visão do ano (YearOverview) ─────────────────────────────────────────
 
 export interface YearMonthFlow {

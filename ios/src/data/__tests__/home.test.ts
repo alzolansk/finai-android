@@ -8,7 +8,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { addBill } from '@data/commands'
+import { addBill, payBill } from '@data/commands'
 import { newId, type Draft } from '@data/draft'
 import { demoSnapshot } from '@data/demo'
 import { decodeBackup, encodeBackup } from '@domain/backup'
@@ -42,6 +42,20 @@ describe('Início com os dados de verdade', () => {
     const home = computeHome(s, TODAY, free, cardsOf(s, TODAY))
     expect(home.balances).not.toBeNull()
     expect(periodFlow(s, 'Mês', TODAY).bars.length).toBeGreaterThan(3)
+  })
+
+  it('conta que venceu e não foi paga aparece em "Em atraso" no Início, e paga no vencimento sai', async () => {
+    const store = await SqliteStore.open(openNodeDb(), 'pessoal')
+    await store.replaceAll(demoSnapshot(TODAY, 0))
+    await store.commit({ id: newId(), tipo: 't', origem: 'tela', resumo: 't', run: (d: Draft) => addBill(d, { nome: 'Luz atrasada', valorCentavos: 18_000, vencimento: '2026-03-12', tipo: 'a_pagar' }) }, 1)
+    const s = store.snapshot
+    const home = computeHome(s, TODAY, freeToSpend(...engine(s), TODAY, s.meta.margemCentavos), cardsOf(s, TODAY))
+    const late = home.overdue.find((m) => m.descricao === 'Luz atrasada')!
+    expect(late.status).toBe('Atrasado')
+    const conta = s.contas.find((c) => c.nome === 'Luz atrasada')!
+    await store.commit({ id: newId(), tipo: 't', origem: 'tela', resumo: 't', run: (d: Draft) => payBill(d, conta.id, '2026-03-12', conta.rev, 'Nubank') }, 1)
+    const after = store.snapshot
+    expect(computeHome(after, TODAY, freeToSpend(...engine(after), TODAY, after.meta.margemCentavos), cardsOf(after, TODAY)).overdue.some((m) => m.descricao === 'Luz atrasada')).toBe(false)
   })
 })
 

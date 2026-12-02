@@ -13,8 +13,9 @@ import { brl } from '@domain/money'
 import { COMMITMENT_WARN, dayHasIn, dayHasOut, percent, type FlowCalendar, type FlowProjection, type IncomeCommitment, type MonthLow } from '@domain/plan'
 import type { AgendaDay } from '@domain/queries'
 
-import { Badge, Divider, IconButton, icons, MoneyRow, Panel, ProgressTrack, Txt } from '@/components/base'
+import { Badge, Divider, IconButton, icons, MoneyRow, Panel, ProgressTrack, TextAction, Txt } from '@/components/base'
 import { Choices } from '@/components/controls'
+import { payTarget } from '@/components/home'
 import { Notice } from '@/components/form'
 import { MotionPressable } from '@/components/motion'
 import { movementRow, speakMoney } from '@/format'
@@ -102,6 +103,7 @@ function Legend({ color, label, square }: { color: string; label: string; square
 export function DayDetail({ day, today }: { day: AgendaDay; today: ISODate }) {
   const future = day.date >= today
   const open = (m: Movement) => {
+    if (m.source?.kind === 'conta' || m.source?.kind === 'parcela') return payTarget(m)
     if (m.source?.kind !== 'lancamento' || m.source.t.id <= 0) return undefined
     const t = m.source.t
     return () => router.push({ pathname: '/lancamento', params: { id: String(t.id), mes: ymOf(m.date) } })
@@ -126,9 +128,12 @@ export function DayDetail({ day, today }: { day: AgendaDay; today: ISODate }) {
         </View>
       ) : <Txt t="small" color="textSecondary">{future ? 'Nada vence neste dia.' : 'Nenhum movimento neste dia.'}</Txt>}
       {day.emAberto.map((m, i) => (
-        <Txt key={`a${i}`} t="small" color="error" financial>
-          {m.descricao} venceu neste dia e continua em aberto: {brl(-m.cents)} conta no saldo de hoje.
-        </Txt>
+        <View key={`a${i}`} style={{ gap: 2 }}>
+          <Txt t="small" color="error" financial>
+            {m.descricao} venceu neste dia e continua em aberto: {brl(-m.cents)} conta no saldo de hoje.
+          </Txt>
+          {payTarget(m) ? <TextAction label={m.cents > 0 ? `Recebi ${m.descricao}` : `Pagar ${m.descricao}`} onPress={payTarget(m)!} /> : null}
+        </View>
       ))}
     </Panel>
   )

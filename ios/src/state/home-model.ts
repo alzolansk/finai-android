@@ -5,7 +5,7 @@
 import type { FreeToSpend, Movement } from '@domain/cashflow'
 import { type ISODate } from '@domain/civil'
 import {
-  avisosOf, dismissedIds, homeBalances, homeCoach, homeWeek, inboxItems, monthClosing, monthLimits, visibleInbox,
+  avisosOf, dismissedIds, homeBalances, homeCoach, homeWeek, inboxItems, monthClosing, monthLimits, overdueCommitments, visibleInbox,
   type HomeBalances, type InboxItem,
 } from '@domain/home'
 import type { Snapshot } from '@domain/types'
@@ -19,6 +19,8 @@ export interface HomeCard { nome: string; invoice: CardInvoice }
 export interface Home {
   balances: HomeBalances | null
   week: Movement[]
+  /** Contas, faturas e parcelas que venceram e continuam em aberto, para pagar dali. */
+  overdue: Movement[]
   cards: HomeCard[]
   goals: GoalCard[]
   inbox: InboxItem[]
@@ -44,6 +46,7 @@ export function computeHome(s: Snapshot, today: ISODate, free: FreeToSpend | nul
   return {
     balances: free ? homeBalances(s, free) : null,
     week: homeWeek(s, today),
+    overdue: overdueCommitments(s, today),
     cards: homeCards,
     goals,
     inbox,

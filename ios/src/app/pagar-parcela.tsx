@@ -16,6 +16,7 @@ import { outsideFree } from '@domain/wallet'
 import { Button, EmptyState, Panel, Txt } from '@/components/base'
 import { Choices } from '@/components/controls'
 import { Notice } from '@/components/form'
+import { usePaidOn } from '@/components/paid-on'
 import { Sheet } from '@/components/sheet'
 import { FreeEffect, useWrite } from '@/components/wallet'
 import { useFinance } from '@/state/finance'
@@ -29,8 +30,10 @@ export default function PagarParcela() {
   const [conta, setConta] = useState(balances.principal ?? names[0] ?? '')
   const { busy, error, write } = useWrite()
   const p = debt ? installmentInMonth(debt, debt.proximoVencimento ? ymOf(debt.proximoVencimento) : ymOf(today), today) : null
+  const paidOn = usePaidOn(p?.vencimento ?? null, today)
   if (!debt || !p) return <Sheet title="Paguei a parcela" size="medium"><EmptyState text="Essa dívida não tem parcela em aberto" /></Sheet>
-  const run = (d: Draft) => payDebtInstallment(d, debt.id, conta, today, debt.rev)
+  const day = paidOn.date
+  const run = (d: Draft) => (day ? payDebtInstallment(d, debt.id, conta, day, debt.rev) : null)
   return (
     <Sheet title="Paguei a parcela" size="large">
       <Panel style={{ gap: 6 }}>
@@ -41,14 +44,15 @@ export default function PagarParcela() {
           {debt.parcelasRestantes > 1 ? `. Depois desta, faltam ${debt.parcelasRestantes - 1}.` : '. É a última.'}
         </Txt>
       </Panel>
-      <Panel style={{ gap: 8 }}>
+      <Panel style={{ gap: 12 }}>
+        {paidOn.picker('Quando pagou')}
         <Txt t="smallStrong" color="textSecondary">Saiu de</Txt>
         <Choices label="Conta de onde saiu o pagamento" options={names} selected={conta} onChange={setConta} />
       </Panel>
-      <FreeEffect run={conta ? run : null} />
+      <FreeEffect run={conta && day ? run : null} />
       {error ? <Notice text={error} /> : null}
-      <Button primary disabled={busy || !conta} label="Registrar pagamento" onPress={() => void write({
-        tipo: 'pagar_parcela', resumo: `Parcela de ${debt.nome}: ${brl(p.valorCentavos)}`, run,
+      <Button primary disabled={busy || !conta || !day} label={`Registrar pagamento ${paidOn.label}`.trim()} onPress={() => void write({
+        tipo: 'pagar_parcela', resumo: `Parcela de ${debt.nome}: ${brl(p.valorCentavos)} ${paidOn.label}`, run,
       }, () => router.back())} />
     </Sheet>
   )

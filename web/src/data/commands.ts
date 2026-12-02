@@ -393,6 +393,11 @@ export interface GoalInput {
   aporteMensalCentavos?: number
   tipo?: string
   itens?: ItemMeta[] | null
+  /**
+   * Correção do quanto está guardado (o "Saldo atual" da edição no Android): troca o número sem
+   * criar movimento, então o saldo das contas não muda. Para guardar dinheiro novo, é o aporte.
+   */
+  guardadoCentavos?: number
 }
 
 export function saveGoal(d: Draft, input: GoalInput): Objetivo {
@@ -404,18 +409,22 @@ export function saveGoal(d: Draft, input: GoalInput): Objetivo {
   const aporte = input.aporteMensalCentavos ?? 0
   need(Number.isSafeInteger(aporte) && aporte >= 0, 'O aporte mensal não é um valor válido.')
   const itens = input.itens === undefined ? undefined : cleanItems(input.itens)
+  const guardado = input.guardadoCentavos
+  need(guardado === undefined || (Number.isSafeInteger(guardado) && guardado >= 0), 'O valor guardado não é um valor válido.')
   if (input.id) {
     const goal = d.expect<Objetivo>('objetivos', input.id, input.rev, 'Essa meta')
-    const done = !continua && goal.valorGuardadoCentavos >= alvo
+    const saved = guardado ?? goal.valorGuardadoCentavos
+    const done = !continua && saved >= alvo
     return d.put('objetivos', {
       ...goal, nome: input.nome.trim(), valorAlvoCentavos: alvo, prazo: input.prazo, aporteMensalCentavos: continua ? aporte : goal.aporteMensalCentavos,
+      valorGuardadoCentavos: saved,
       tipo: input.tipo ?? (continua ? 'Reserva' : goal.tipo), concluidoEm: continua ? null : done ? goal.concluidoEm ?? d.now : null,
       ...(itens === undefined ? {} : { itens }),
     })
   }
   return d.put('objetivos', {
-    id: 0, tipo: input.tipo ?? (continua ? 'Reserva' : 'meta'), nome: input.nome.trim(), valorAlvoCentavos: alvo, valorGuardadoCentavos: 0, prazo: input.prazo,
-    prioridade: d.s.objetivos.reduce((m, o) => Math.max(m, o.prioridade), 0) + 1, descricao: '', concluidoEm: null,
+    id: 0, tipo: input.tipo ?? (continua ? 'Reserva' : 'meta'), nome: input.nome.trim(), valorAlvoCentavos: alvo, valorGuardadoCentavos: guardado ?? 0, prazo: input.prazo,
+    prioridade: d.s.objetivos.reduce((m, o) => Math.max(m, o.prioridade), 0) + 1, descricao: '', concluidoEm: !continua && (guardado ?? 0) >= alvo ? d.now : null,
     aporteMensalCentavos: continua ? aporte : 0, itens: itens ?? null, rev: 0,
   })
 }
