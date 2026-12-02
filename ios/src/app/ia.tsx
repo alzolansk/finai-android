@@ -1,5 +1,6 @@
 /**
- * Perfil › Intelligence (Fase 9): as chaves dos cinco provedores gratuitos, no Keychain. Cada
+ * Perfil › Intelligence (Fases 9 e 12): o modelo da Apple no aparelho, primeiro e sem rede, e as
+ * chaves dos cinco provedores gratuitos, no Keychain. Cada
  * provedor usa o modelo gratuito fixado no Android e nunca troca para um pago; o roteador tenta na
  * ordem abaixo, pula o que falhou ou esgotou a cota de hoje e espera 50 s por provedor.
  */
@@ -13,6 +14,8 @@ import { Notice } from '@/components/form'
 import { MotionPressable } from '@/components/motion'
 import { Sheet } from '@/components/sheet'
 import { loadKeys, maskKey, saveKey, testKey, type AiKeys, type CloudProvider } from '@/data/ai-keys'
+import { APPLE_NAME, applePreferred, appleStatus, setApplePreferred, STATUS_TEXT } from '@/data/apple-ai'
+import type { AppleAiStatus } from '@/native/finai'
 import { useColors } from '@/theme/theme'
 import { maxFontSizeMultiplier, radius, type } from '@/theme/type'
 
@@ -25,7 +28,10 @@ export default function Ia() {
   const [message, setMessage] = useState<{ id: CloudProvider; text: string; ok: boolean } | null>(null)
   const [typing, setTyping] = useState(false)
 
+  const [apple, setApple] = useState<{ status: AppleAiStatus; on: boolean } | null>(null)
+
   useEffect(() => { void loadKeys().then(setKeys) }, [])
+  useEffect(() => { void Promise.all([appleStatus(), applePreferred()]).then(([status, on]) => setApple({ status, on })) }, [])
 
   const toggle = (id: CloudProvider) => {
     setOpen(open === id ? null : id)
@@ -63,6 +69,26 @@ export default function Ia() {
           O provedor só escolhe a ferramenta: recebe a sua mensagem, a data e os nomes de categorias, contas, cartões e metas. Nunca recebe valores,
           lançamentos, arquivos nem backup. Toda conta é feita no iPhone, e nada é gravado sem o seu sim.
         </Txt>
+      </Panel>
+
+      <Panel style={{ gap: 8 }}>
+        <View style={styles.row}>
+          <Icon name={icons.chip} size={20} color={c.iris} />
+          <View style={{ flex: 1 }}>
+            <Txt t="bodyStrong">{APPLE_NAME}</Txt>
+            <Txt t="small" color="textSecondary">Apple Intelligence, no aparelho e sem internet</Txt>
+          </View>
+          <Badge label={apple?.status === 'available' ? (apple.on ? 'Primeiro' : 'Desligado') : 'Indisponível'} tone={apple?.status === 'available' && apple.on ? 'accent' : 'neutral'} />
+        </View>
+        <Txt t="small" color="textSecondary">{apple ? STATUS_TEXT[apple.status] : 'Verificando…'}</Txt>
+        {apple?.status === 'available' ? (
+          <Button label={apple.on ? 'Não usar o modelo do iPhone' : 'Usar o modelo do iPhone primeiro'} onPress={() => {
+            const on = !apple.on
+            setApple({ ...apple, on })
+            void setApplePreferred(on)
+          }} />
+        ) : null}
+        <Txt t="small" color="textMuted">Ele recebe o mesmo que os provedores abaixo: a mensagem, a data e os nomes. Pedidos longos e falhas do aparelho vão para a primeira chave da lista.</Txt>
       </Panel>
 
       <Panel style={{ paddingVertical: 2 }}>

@@ -12,6 +12,8 @@ import { Platform } from 'react-native'
 import { httpProvider, PROVIDER_ORDER, routedProvider, type ChatProvider } from '@agent/provider'
 import { todayLocal } from '@domain/civil'
 
+import { appleProvider } from '@/data/apple-ai'
+
 export type CloudProvider = (typeof PROVIDER_ORDER)[number]
 export type AiKeys = Partial<Record<CloudProvider, string>>
 
@@ -87,14 +89,17 @@ async function persistExhausted() {
   await AsyncStorage.setItem(EXHAUSTED_KEY, JSON.stringify(Object.fromEntries(exhausted))).catch(() => undefined)
 }
 
-/** O roteador com os provedores que têm chave, ou nulo (o agente usa a interpretação local). */
+/** O roteador com o modelo do aparelho e os provedores que têm chave, ou nulo (o agente usa a interpretação local). */
 export async function chatProvider(): Promise<ChatProvider | null> {
   const keys = await loadKeys()
   await loadExhausted()
-  const entries = PROVIDER_ORDER.flatMap((id) => {
+  const cloud = PROVIDER_ORDER.flatMap((id) => {
     const p = keys[id] ? httpProvider({ provedor: id, chave: keys[id]!, baseUrl: '', modelo: '' }) : null
-    return p ? [{ id, provider: p }] : []
+    return p ? [{ id: id as string, provider: p }] : []
   })
+  // Fase 12: o modelo da Apple no aparelho vem primeiro; a nuvem fica para quando ele falha.
+  const apple = await appleProvider()
+  const entries = apple ? [{ id: 'apple', provider: apple }, ...cloud] : cloud
   return routedProvider(entries, {
     isExhausted: (id) => exhausted.get(id) === todayLocal(),
     markExhausted: (id) => {
