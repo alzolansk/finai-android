@@ -18,11 +18,19 @@ on:
         description: 'App do Apple Watch e complicação'
         type: boolean
         default: false
+  workflow_call:
+    inputs:
+      extensoes:
+        type: boolean
+        default: true
+      relogio:
+        type: boolean
+        default: false
   push:
     tags: ['ios-v*']
 
 concurrency:
-  group: ios-ipa-${{ github.ref }}-${{ inputs.extensoes }}-${{ inputs.relogio }}
+  group: ios-ipa-${{ github.ref }}-${{ inputs.extensoes }}-${{ inputs.relogio }}-${{ github.workflow }}
   cancel-in-progress: true
 
 permissions:
@@ -33,8 +41,8 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 75
     env:
-      FINAI_EXTENSOES: ${{ (github.event_name == 'workflow_dispatch' && !inputs.extensoes) && '0' || '1' }}
-      FINAI_RELOGIO: ${{ (github.event_name == 'workflow_dispatch' && inputs.relogio) && '1' || '0' }}
+      FINAI_EXTENSOES: ${{ inputs.extensoes == false && '0' || '1' }}
+      FINAI_RELOGIO: ${{ inputs.relogio == true && '1' || '0' }}
     defaults:
       run:
         working-directory: ios
