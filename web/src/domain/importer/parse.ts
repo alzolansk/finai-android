@@ -148,7 +148,7 @@ function trimPunct(text: string): string {
   return text.replace(/\s+/g, ' ').replace(/^[\s\-:|.,]+|[\s\-:|.,]+$/g, '')
 }
 
-function stripInstallmentText(description: string, installment: Installment | null): string {
+export function stripInstallmentText(description: string, installment: Installment | null): string {
   let text = description
   if (installment) {
     text = text

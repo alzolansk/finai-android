@@ -177,6 +177,12 @@ export interface Importacao extends Versioned {
   liquidoCentavos: number
   /** A ação que gravou esta importação (para desfazer). */
   acaoId: string
+  /**
+   * iOS/web (Fase 11): `extrato` quando as linhas entraram como movimentos de uma conta (OFX de
+   * conta corrente, por exemplo). Aí `cartao` guarda a conta, `vencimento` o último dia do extrato
+   * e `faturaId`/`contaId` ficam 0. Sem o campo, é fatura.
+   */
+  destino?: 'fatura' | 'extrato'
 }
 
 /**

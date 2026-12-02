@@ -251,3 +251,30 @@ export function suggestDueDate(items: ImportItem[], today: ISODate): ISODate {
   const ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1
   return `${String(ny).padStart(4, '0')}-${String(nm).padStart(2, '0')}-10`
 }
+
+// ── extrato de conta ────────────────────────────────────────────────────
+
+const CARD_PAYMENT = /\b(pagamento|pgto|pag)\b.*\b(fatura|cartao|card)\b|\bfatura\b.*\b(cartao|card)\b/
+
+/**
+ * Extrato de conta (Fase 11): positivo é saída, negativo é entrada. A entrada vai para "Renda"
+ * como entrada avulsa; o pagamento da fatura do cartão vem desmarcado, porque no FinAI ele é
+ * registrado ao pagar a fatura na Carteira (senão sairia duas vezes do saldo).
+ */
+export function analyzeStatement(parse: ParseResult, existing: Transacao[], regras: RegraCategoria[]): ImportItem[] {
+  return analyzeImport(parse, existing, regras, null).map((i) => {
+    const n = normalizeMerchant(i.entry.description)
+    if (i.entry.amountCents < 0) {
+      return { ...i, categoria: CATEGORIA_ENTRADA, categorySource: 'regra' as CategorySource, motivo: i.motivo.replace('Estorno: reduz o total.', 'Entrada na conta.') }
+    }
+    if (CARD_PAYMENT.test(n)) {
+      return { ...i, selected: false, motivo: `${i.motivo} Pagamento de fatura: no FinAI ele entra ao pagar a fatura na Carteira.`.trim() }
+    }
+    return i
+  })
+}
+
+export const CATEGORIA_ENTRADA = 'Renda'
+
+/** Quanto o extrato muda o saldo da conta: entradas menos saídas das linhas marcadas. */
+export const statementEffect = (items: ImportItem[]) => -netSelected(items)

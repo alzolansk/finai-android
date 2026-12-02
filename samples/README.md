@@ -33,3 +33,10 @@ Estes mesmos arquivos são a entrada do teste instrumentado
 `SampleStatementsInstrumentedTest` (`app/build.gradle.kts` aponta os assets de
 `androidTest` para esta pasta), então eles não podem divergir do que o app
 espera sem quebrar o build.
+
+## OFX (Fase 11 do iOS)
+
+| Arquivo | O que exercita |
+|---|---|
+| `fatura-exemplo.ofx` | OFX 1.x (SGML, sem fechar as folhas) de **cartão**: as mesmas 6 linhas e R$ 383,55, mais o "Pagamento recebido" da fatura anterior, que é ignorado |
+| `extrato-exemplo.ofx` | OFX 2.x (XML) de **conta corrente**: Pix recebido (entrada), compra no débito, conta, Pix com `&amp;` e o pagamento da fatura do cartão, que vem desmarcado |

@@ -94,7 +94,7 @@ export function Arquivos() {
             <strong style={{ fontSize: 16 }}>Arraste uma fatura ou um backup FinAI para cá</strong>
             <span className="note">{SUPPORTED}</span>
             <div className="row wrap" style={{ justifyContent: 'center' }}>
-              <input ref={input} id="fin-file" className="sr" type="file" multiple accept=".csv,.txt,.xlsx,.pdf,.png,.jpg,.jpeg,.json" onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
+              <input ref={input} id="fin-file" className="sr" type="file" multiple accept=".csv,.txt,.xlsx,.ofx,.pdf,.png,.jpg,.jpeg,.json" onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
               <label htmlFor="fin-file" className="btn pri">Escolher arquivo</label>
               {space === 'demo' && <button className="btn" onClick={() => void files.add({ name: 'fatura-exemplo.csv', bytes: async () => new TextEncoder().encode(AMOSTRA) }, s, today)}>Experimentar com uma fatura de exemplo</button>}
             </div>

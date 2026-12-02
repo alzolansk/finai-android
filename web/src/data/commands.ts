@@ -634,6 +634,50 @@ export function importInvoice(d: Draft, input: ImportInput): { saved: SavedInvoi
   return { saved, importacao }
 }
 
+export interface StatementInput {
+  importacaoId: string
+  acaoId: string
+  arquivo: string
+  formato: string
+  conteudoChave: string
+  /** A conta bancária do extrato. */
+  conta: string
+  itens: ImportItem[]
+}
+
+/**
+ * Extrato de conta (Fase 11): cada linha marcada vira um movimento já acontecido da conta
+ * (saída como gasto, entrada como receita avulsa), com a impressão digital para reconhecer a
+ * reimportação. Não cria fatura nem conta da Agenda.
+ */
+export function importStatement(d: Draft, input: StatementInput): { itens: Transacao[]; importacao: Importacao } {
+  const selected = input.itens.filter((i) => i.selected)
+  need(selected.length > 0, 'Nenhuma linha selecionada.')
+  need(selected.every((i) => i.entry.date), 'Há linha selecionada sem data.')
+  const conta = input.conta.trim()
+  need(conta, 'Escolha a conta do extrato.')
+  const itens = selected.map((i) => d.put('transacoes', novaTransacao({
+    data: i.entry.date as ISODate, descricao: i.entry.description, valorCentavos: Math.abs(i.entry.amountCents),
+    categoria: i.entry.amountCents < 0 ? 'Renda' : i.categoria, contaOrigem: conta,
+    tipo: i.entry.amountCents < 0 ? TIPO.Receita : TIPO.Gasto, extra: i.entry.amountCents < 0, origem: 'importado',
+    importacaoId: input.importacaoId, linhaChave: i.lineKey, descricaoOriginal: i.entry.description,
+  })))
+  touchAccount(d, conta)
+  for (const i of selected) {
+    if (i.remember && i.entry.amountCents > 0) {
+      const key = normalizeMerchant(i.entry.description)
+      if (key) d.put('regras', { id: key, categoria: i.categoria, rev: 0 })
+    }
+  }
+  const ultima = selected.map((i) => i.entry.date as ISODate).sort().pop()!
+  const importacao = d.put<Importacao>('importacoes', {
+    id: input.importacaoId, arquivo: input.arquivo, formato: input.formato, conteudoChave: input.conteudoChave, cartao: conta,
+    vencimento: ultima, faturaId: 0, contaId: 0, criadoEm: d.now, linhas: selected.length,
+    liquidoCentavos: selected.reduce((a, i) => a + i.entry.amountCents, 0), acaoId: input.acaoId, destino: 'extrato', rev: 0,
+  })
+  return { itens, importacao }
+}
+
 // ── carteira: contas e cartões ──────────────────────────────────────────
 
 function nameTaken(d: Draft, name: string, except: string | null) {
