@@ -7,6 +7,38 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**Planejar por ciclo salarial, conceitos de saldo e conselho do "Posso comprar?" (19/12/2026).**
+Pedido do usuário: ver o planejamento por mês e por ciclo salarial (o salário de 30/12 paga até 14/01,
+e a conta de 12/01 é desse ciclo), o consolidado antes do calendário, saldo atual, projetado,
+provisionado, metas e disponível separados, e um simulador menos otimista. Estimativa do dia a dia só
+no simulador. Decisões tomadas na implementação em `planning.md` §11.
+- **Motor (`web/src/domain/cycles.ts`, compartilhado):** `payEvents` (recebimentos da renda principal,
+  com exceções e mudanças de data), `salaryCycles` e `calendarMonths` (períodos com status passado,
+  atual, futuro), `periodSummaries` (uma leitura de `settledMovements` + `project`, como o calendário):
+  saldo inicial (fim da véspera; o "Saldo inicial" do cadastro e os ajustes de conciliação viram
+  `adjustCents`, nunca receita), receitas, contas (contas, faturas, parcelas, gastos fixos), gastos
+  lançados, aportes, saldo projetado, menor saldo, provisionado, entradas pendentes, o que cada meta
+  pede no período (proporcional aos dias, menos o aporte lançado) e o disponível; grupos por dia com
+  entradas, saídas e saldo no fim do dia. `settledMovements` passou a ser exportado (sem mudar nada).
+- **Conselho (`purchaseAdvice` em `web/src/domain/plan.ts`):** três projeções com a compra (lançado;
+  + dia a dia por `variableProvision`, que já tira o que foi lançado no mês; + o pendente das metas de
+  cada período no primeiro dia dele) e o limite da categoria no mês da compra. Confortável, Apertado
+  ou Não recomendado, com um motivo escrito por camada. `simulatePurchase` não mudou (paridade com o
+  Android). O agente (`quando_posso_comprar`) usa o mesmo conselho: o cartão `compra` tem
+  `verdict: AdviceLevel` e `reasons` no lugar de `estimateNote`.
+- **iOS:** Planejar › Fluxo abre em "Por ciclo salarial" (ou "Mensal" sem renda principal), com
+  ‹ período ›, "Seu dinheiro hoje" (saldo atual + entradas − provisionado − aportes agendados =
+  projetado; menor saldo − margem − metas a separar = disponível), resumo do período, "Em atraso",
+  "A pagar no ciclo", lançamentos por dia que abrem ao tocar ("Abrir todos") e, depois, calendário,
+  projeção e comprometimento (`src/components/period.tsx`). Sai a lista "Movimentos do mês" (os grupos
+  por dia a substituem). Simulador com categoria (automática pela descrição ou escolhida), selo do
+  conselho, motivos e "Pelo que está lançado" com os meses; "Fiz a compra" leva a categoria.
+- **Validado:** 282 testes web (15 novos: `cycles.test.ts`, `advice.test.ts`), 142 iOS (7 novos, com
+  os seis backups do Android: cada período fecha com o saldo do calendário e o fim de um é o começo do
+  outro), `tsc` e lint nas duas pastas, e no navegador a 390 px (claro e escuro, demonstração): ciclo
+  atual, próximo ciclo, mensal, grupos abertos e o simulador com e sem limite de Lazer, console sem
+  erro. **Não validado:** no iPhone; o web (`web/src/ui`) não tem as telas novas; o Android não mudou.
+
 **FinAI iOS: redesenho de telas (19/12/2026).** Pedido do usuário depois de usar no iPhone: "excesso
 de informações na tela", perdido no Início e em Transações, ícones grandes. Regra dada: mudar o
 design, não as páginas; Intelligence e o fluxo do "+" ficam como estão. O protótipo V2 em artifact

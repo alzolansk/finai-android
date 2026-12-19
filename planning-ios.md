@@ -503,6 +503,13 @@ Implementação (01/12):
   tocar no gráfico da projeção para ver um dia; os cenários de virada de mês, renda atrasada e
   fatura paga conferidos só pelo motor (o golden), não lado a lado com a tela do Android.
 
+Revisão de 19/12 (pedido do usuário): o Fluxo ganhou "Por ciclo salarial" e "Mensal", com o
+consolidado do período antes do calendário (`web/src/domain/cycles.ts`, `src/components/period.tsx`),
+os saldos separados (atual, projetado, provisionado, metas, disponível de verdade) e os lançamentos
+por dia que abrem ao tocar. O simulador passou a dar Confortável, Apertado ou Não recomendado com o dia
+a dia, as metas e o limite da categoria (`purchaseAdvice`); o menor saldo de cada mês pelo que está
+lançado continua embaixo. Detalhe em `docs/HISTORICO.md`; decisões em `planning.md` §11.
+
 ### Fase 8 · Planejar › Orçamento e Metas — M
 
 - Orçamento: gasto variável do mês contra o total, categorias com "Cabe / Passou / Restam",

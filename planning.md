@@ -296,6 +296,28 @@ testes instrumentados ainda precisam de uma máquina em que o Gradle baixe as de
 
 ## 11. Perguntas em aberto
 
+- **Planejamento por ciclo salarial e conselho do "Posso comprar?" (iOS e motor compartilhado),
+  decisões tomadas em 19/12/2026 na implementação (aguardando confirmação do usuário):**
+  - **Fronteira do ciclo:** cada recebimento da renda principal (as séries de `incomeFamily`, as duas
+    partes de um salário dividido, as entradas únicas marcadas como renda). Receita que não é renda
+    principal (13º, reembolso, aluguel recebido) não abre ciclo. Antes da primeira renda, o ciclo de
+    hoje vai até a véspera dela; depois da última renda lançada, os ciclos seguintes são estimados.
+  - **"Disponível de verdade"** (Planejar) = menor saldo previsto do período − margem − o que as metas
+    pedem e ainda não foi lançado. O **livre do Início continua sem descontar metas** (regra
+    "recomendação não desconta do livre"); são dois números com nomes diferentes. Em período futuro, o
+    disponível fica limitado ao que o próprio período acrescenta (a sobra de antes conta no de hoje).
+  - **O que a meta pede por período:** o pedido mensal (`goalAsks`) proporcional aos dias do período,
+    menos os aportes lançados nele. Só aparece como "a separar"; não entra no saldo projetado.
+  - **Tolerâncias do conselho:** passar do limite da categoria em até 20% é "Apertado", acima é "Não
+    recomendado"; tirar até 25% do que as metas pedem no período é "Apertado", acima é "Não
+    recomendado". Ficar abaixo da margem pelo fluxo lançado continua "Não recomendado".
+  - **A compra simulada não é absorvida pela estimativa do dia a dia:** a estimativa (média − o já
+    lançado no mês) entra inteira e a compra soma por cima (a pergunta é se cabe além do normal).
+  - **Em aberto:** "Quanto cabe guardar por mês" (Planejar › Metas, `savingsCapacity`) ainda desconta
+    a estimativa do dia a dia, como antes. Pela regra nova ("estimativa só no Posso comprar?") ele
+    deveria sair, mas sem ela o número fica otimista demais para dizer se as metas cabem. O Android
+    não recebeu nada desta entrega (ciclo, conselho): continua com o `PurchaseSimulatorV2`.
+
 - **FinAI v2, respondidas em 08/11/2026** (plano em `planning-v2.md`):
   - Reorganizar a navegação inteira; app só para uso pessoal; dados continuam no aparelho.
   - **A sobra não zera no salário.** Revoga a decisão de 10/10 ("o saldo recomeça a cada salário"):

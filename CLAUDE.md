@@ -208,6 +208,16 @@ Apple ID grátis. Sem EAS.
   Conferido: `tsc`, lint, `npm test` e as telas no navegador (390 px, claro e escuro).
   **Não validado:** no iPhone.
 
+- **Planejar por ciclo salarial e "Posso comprar?" com conselho (19/12):** Planejar › Fluxo tem
+  "Por ciclo salarial" (de um recebimento da renda principal à véspera do próximo, atravessando
+  meses) e "Mensal", com o consolidado primeiro: saldo inicial (não é receita), receitas, contas,
+  aportes, saldo projetado; no período de hoje, saldo atual, provisionado, metas, margem e
+  "disponível de verdade"; lançamentos por dia que abrem ao tocar; calendário depois. Motor em
+  `web/src/domain/cycles.ts`. O simulador dá Confortável, Apertado ou Não recomendado
+  (`purchaseAdvice`: fluxo lançado, dia a dia, metas e limite da categoria), o mesmo no
+  Intelligence. Decisões em `planning.md` §11. **Não validado:** no iPhone; web e Android sem as
+  telas novas.
+
 ## Regras que continuam valendo
 
 Decisões do usuário e do projeto. Não reabra sem pedir.
@@ -216,8 +226,10 @@ Decisões do usuário e do projeto. Não reabra sem pedir.
 - **Saldo contínuo:** não zera no salário nem na virada do mês (`domain/balance/`). O "livre" é o
   menor saldo previsto até a véspera da próxima renda, menos a margem de segurança (padrão R$ 300).
 - **Recomendação não desconta do livre.** Aporte e pagamento só mudam o saldo quando registrados.
+  O "disponível de verdade" do Planejar é outro número: tira o que as metas ainda pedem no período.
 - **Número com a fonte "Agenda" é o saldo sem estimativa.** A estimativa do dia a dia aparece
-  sempre à parte, com a fonte dela.
+  sempre à parte, com a fonte dela. Projeções, ciclos, calendário e disponível nunca a descontam;
+  só o veredito do "Posso comprar?" do iOS/web a usa (junto com metas e limite da categoria).
 - **Avisos dispensados não voltam** (só se piorarem). Agenda sem caixinha: selo "Pago".
 - **O formulário do "+" continua inteiro.** Jeitos novos de lançar entram ao lado.
 - **Tema:** escolha só em Configurações; nenhum botão de tema em outro lugar.
