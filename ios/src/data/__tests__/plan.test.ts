@@ -13,7 +13,9 @@ import { addCardPurchase, initialSetup, saveCard } from '@data/commands'
 import { newId, type Draft } from '@data/draft'
 import { decodeBackup } from '@domain/backup'
 import { monthLows, project } from '@domain/cashflow'
-import { flowCalendar, flowProjection, incomeCommitment, simulatePurchase, wishlistPlan, type Desejo } from '@domain/plan'
+import { addDays } from '@domain/civil'
+import { calendarMonths, periodSummaries, salaryCycles } from '@domain/cycles'
+import { flowCalendar, flowProjection, incomeCommitment, purchaseAdvice, simulatePurchase, wishlistPlan, type Desejo } from '@domain/plan'
 import { engine } from '@domain/wallet'
 
 import { SqliteStore } from '../store'
@@ -54,6 +56,25 @@ describe('simulador e lista de desejos no SQLite', () => {
     await b.close()
   })
 
+  it('ciclo e mês do cadastro inicial: o saldo inicial não é receita; o conselho não grava', async () => {
+    const a = await seeded(join(dir, 'finai-pessoal.db'))
+    const before = JSON.stringify(a.snapshot)
+    // Antes do primeiro salário (05/04), o ciclo de hoje vai até a véspera dele.
+    const [first, second] = periodSummaries(a.snapshot, TODAY, salaryCycles(a.snapshot, TODAY, 0, 1))
+    expect([first.period.from, first.period.to, first.period.income]).toEqual([TODAY, '2026-04-04', null])
+    expect(first.adjustCents).toBe(200_000)
+    expect(first.incomeCents).toBe(0)
+    expect(second.period.income?.cents).toBe(500_000)
+    expect(second.incomeCents).toBe(500_000)
+    expect(second.openingCents).toBe(first.closingCents)
+    const [march] = periodSummaries(a.snapshot, TODAY, calendarMonths(TODAY, 0, 0))
+    expect(march.incomeCents).toBe(0)
+    const advice = purchaseAdvice(a.snapshot, TODAY, { valorCentavos: 50_000, data: TODAY, cartao: null, parcelas: 1, categoria: 'Compras' })
+    expect(advice.level).toBe('Confortável')
+    expect(JSON.stringify(a.snapshot)).toBe(before)
+    await a.close()
+  })
+
   it('a lista de desejos fica no espaço e volta ao reabrir', async () => {
     const file = join(dir, 'finai-pessoal.db')
     const a = await seeded(file)
@@ -80,5 +101,23 @@ describe('Planejar com os backups do Android', () => {
     expect(c.ratio == null || Number.isFinite(c.ratio)).toBe(true)
     const sim = simulatePurchase(s, g.today, { valorCentavos: 100_000, data: g.today, cartao: null, parcelas: 1 })
     expect(['Cabe', 'Apertado', 'Não cabe']).toContain(sim.verdict)
+    const advice = purchaseAdvice(s, g.today, { valorCentavos: 100_000, data: g.today, cartao: null, parcelas: 1, categoria: 'Compras' })
+    expect(['Confortável', 'Apertado', 'Não recomendado']).toContain(advice.level)
+    // Um nível nunca é mais otimista que o fluxo lançado.
+    if (sim.verdict === 'Não cabe') expect(advice.level).toBe('Não recomendado')
+  })
+
+  it.each(goldens.map((g) => [g.name, g]))('%s: ciclos e meses fecham com o calendário', (_n, g) => {
+    const { snapshot: s } = decodeBackup(g.backup, 'g.json', 0)
+    for (const periods of [salaryCycles(s, g.today, 2, 3), calendarMonths(g.today, 2, 3)]) {
+      const sums = periodSummaries(s, g.today, periods)
+      sums.forEach((x, i) => {
+        expect(x.closingCents).toBe(x.openingCents + x.incomeCents + x.adjustCents - x.billsCents - x.spentCents - x.goalsRegisteredCents)
+        if (i > 0 && sums[i - 1].period.to === addDays(x.period.from, -1)) expect(x.openingCents).toBe(sums[i - 1].closingCents)
+        const day = flowCalendar(s, g.today, x.period.to.slice(0, 7)).days.find((d) => d.date === x.period.to)!
+        if (day.balanceCents != null) expect(day.balanceCents).toBe(x.closingCents)
+        if (x.period.status !== 'passado') expect(x.availableCents).toBeGreaterThanOrEqual(0)
+      })
+    }
   })
 })

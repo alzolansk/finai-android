@@ -231,7 +231,7 @@ function Note({ text, tone }: { text: string; tone: 'good' | 'warn' }) {
   )
 }
 
-const VERDICT_TONE = { Cabe: 'accent', Apertado: 'warn', 'Não cabe': 'bad' } as const
+const VERDICT_TONE = { Confortável: 'accent', Apertado: 'warn', 'Não recomendado': 'bad' } as const
 
 function BuyCard({ card, text }: { card: Extract<Card, { kind: 'compra' }>; text: string }) {
   const c = useColors()
@@ -239,7 +239,8 @@ function BuyCard({ card, text }: { card: Extract<Card, { kind: 'compra' }>; text
   const max = Math.max(1, ...card.meses.flatMap((m) => [m.withoutCents, m.withCents]))
   const H = 72
   const h = (v: number) => (valuesHidden ? 0 : Math.max(2, Math.round((Math.max(0, v) / max) * H)))
-  const body = text.split('\n\n')[0].replace(/^(Cabe|Apertado|Não cabe)\.\s*/, '')
+  // O texto traz o veredito e os motivos; o cartão mostra o veredito no selo e os motivos embaixo.
+  const body = text.split('\n\n')[0].replace(/^(Confortável|Apertado|Não recomendado)\.\s*/, '').split(card.reasons.find((r) => r.tone !== 'ok')?.text ?? '\u0000')[0].trim()
   return (
     <View style={{ gap: 8 }}>
       <View style={styles.between}>
@@ -263,8 +264,10 @@ function BuyCard({ card, text }: { card: Extract<Card, { kind: 'compra' }>; text
         <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: c.surfaceMuted }]} /><Txt t="small" color="textSecondary">Menor saldo previsto</Txt></View>
         <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: c.warning }]} /><Txt t="small" color="textSecondary">Com a compra</Txt></View>
       </View>
-      {card.estimateNote ? <Txt t="small" color="textSecondary">{maskMoney(card.estimateNote, valuesHidden)}</Txt> : null}
-      <Source text={card.cartao ? `Parcelas nos vencimentos do ${card.cartao}${card.firstDue ? `, a primeira em ${dm(card.firstDue)}` : ''} · Agenda` : 'Agenda · compra à vista hoje'} />
+      {card.reasons.filter((r) => r.tone !== 'ok').map((r) => (
+        <Txt key={r.text} t="small" color={r.tone === 'bad' ? 'error' : 'warning'}>{maskMoney(r.text, valuesHidden)}</Txt>
+      ))}
+      <Source text={`${card.cartao ? `Parcelas nos vencimentos do ${card.cartao}${card.firstDue ? `, a primeira em ${dm(card.firstDue)}` : ''}` : 'Compra à vista hoje'} · Agenda, dia a dia, metas e limite`} />
       <Actions>
         <Pill primary label="Abrir no simulador" onPress={() => router.push({ pathname: '/simular', params: {
           valor: String(card.valorCentavos), descricao: card.descricao, parcelas: String(card.parcelas), ...(card.cartao ? { cartao: card.cartao } : {}),

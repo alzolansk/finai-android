@@ -2,24 +2,26 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 
-import { dmy, isValidDate, ymAdd, ymAtDay, ymLong, ymOf, type ISODate, type YM } from '@domain/civil'
+import { dm, dmy, isValidDate, ymAdd, ymAtDay, ymOf, type ISODate, type YM } from '@domain/civil'
+import { calendarMonths, periodFocus, periodSummaries, salaryCycles, type Period } from '@domain/cycles'
 import { brl, count } from '@domain/money'
 import { overdueCommitments } from '@domain/home'
 import { flowCalendar, flowProjection, incomeCommitment } from '@domain/plan'
 import { categorySpent, WATCH_ACTIVE, WATCH_CATEGORY } from '@domain/watches'
 import { setWatchState } from '@data/commands'
 
-import { Divider, EmptyState, IconButton, icons, MoneyRow, Panel, SectionHeader, TextAction, Txt } from '@/components/base'
+import { Divider, EmptyState, IconButton, icons, Panel, SectionHeader, TextAction, Txt } from '@/components/base'
 import { TabScreen } from '@/components/chrome'
 import { Choices } from '@/components/controls'
 import {
   BudgetHeader, BudgetRow, CapacityPanel, ConflictCard, DebtPanel, GoalPanel, InstallmentRow, PrepayCard, Rows, SubscriptionRow,
 } from '@/components/goals'
-import { payTarget, WeekRow } from '@/components/home'
+import { WeekRow } from '@/components/home'
 import { CommitmentPanel, DayDetail, MonthCalendar, StepProjection } from '@/components/plan'
+import { MoneyToday, PeriodGroups, PeriodNavigator, PeriodTotals } from '@/components/period'
 import { Notice } from '@/components/form'
 import { useWrite } from '@/components/wallet'
-import { dateMark, monthYear, movementRow } from '@/format'
+import { monthYear } from '@/format'
 import { useApp } from '@/state/app'
 import { useFinance, type Finance } from '@/state/finance'
 import { keepConflict, moveDeadline, moveGoalUp, reopenGoal, repeatPreviousLimits, toggleItem, useBudget, useGoals } from '@/state/goals'
@@ -46,23 +48,82 @@ function Planning({ initial, day }: { initial: Section; day: ISODate | null }) {
   )
 }
 
+const VIEWS = ['Por ciclo salarial', 'Mensal'] as const
+type View_ = (typeof VIEWS)[number]
+
+/**
+ * O Fluxo: primeiro o consolidado do período (ciclo salarial ou mês), com o dinheiro de hoje
+ * separado, os compromissos em aberto e os lançamentos por dia; o calendário, a projeção e o
+ * comprometimento vêm depois, como ferramentas de apoio.
+ */
 function Flow({ finance, day: asked }: { finance: Finance; day: ISODate | null }) {
-  const { snapshot: s, today } = finance
+  const { snapshot: s, today, free } = finance
+  const cycles = useMemo(() => salaryCycles(s, today, 3, 6), [s, today])
+  const months = useMemo(() => calendarMonths(today, 3, 6), [today])
+  const [view, setView] = useState<View_>(cycles.length ? VIEWS[0] : VIEWS[1])
+  const periods = view === VIEWS[0] ? cycles : months
+  const pick = (list: Period[], date: ISODate) => {
+    const i = list.findIndex((p) => p.from <= date && date <= p.to)
+    return i >= 0 ? i : Math.max(0, list.findIndex((p) => p.status === 'atual'))
+  }
+  const [index, setIndex] = useState(() => pick(cycles.length ? cycles : months, asked ?? today))
+  const at = Math.min(index, Math.max(0, periods.length - 1))
+  const summaries = useMemo(() => periodSummaries(s, today, periods), [s, today, periods])
+  const sum = summaries[at] ?? null
+  const current = summaries.find((x) => x.period.status === 'atual') ?? null
+
   const [month, setMonth] = useState<YM>(ymOf(asked ?? today))
   const [selected, setSelected] = useState<ISODate>(asked ?? today)
   const projection = useMemo(() => flowProjection(s, today), [s, today])
   const cal = useMemo(() => flowCalendar(s, today, month), [s, today, month])
   const commitment = useMemo(() => incomeCommitment(s, month, today), [s, month, today])
   const overdue = useMemo(() => overdueCommitments(s, today), [s, today])
+  const saved = useMemo(() => s.objetivos.filter((o) => o.concluidoEm == null).reduce((a, o) => a + o.valorGuardadoCentavos, 0), [s])
   const day = cal.days.find((d) => d.date === selected) ?? cal.days[0]
   const tightest = projection.tightest.date
+
+  const focus = (p: Period) => {
+    const date = periodFocus(p, today)
+    setMonth(ymOf(date))
+    setSelected(date)
+  }
+  const choose = (next: View_) => {
+    const list = next === VIEWS[0] ? cycles : months
+    const i = pick(list, sum ? periodFocus(sum.period, today) : today)
+    setView(next)
+    setIndex(i)
+    if (list[i]) focus(list[i])
+  }
+  const move = (by: -1 | 1 | 0) => {
+    const i = by === 0 ? pick(periods, today) : Math.max(0, Math.min(periods.length - 1, at + by))
+    setIndex(i)
+    if (periods[i]) focus(periods[i])
+  }
   const changeMonth = (by: -1 | 1 | 0) => {
     const next = by === 0 ? ymOf(today) : ymAdd(month, by)
     setMonth(next)
     setSelected(next === ymOf(today) ? today : ymAtDay(next, 1))
   }
+  const pending = sum ? sum.pending.filter((m) => m.status !== 'Atrasado') : []
   return (
     <>
+      <Choices label="Perspectiva do planejamento" options={VIEWS} selected={view} onChange={choose} />
+      {view === VIEWS[0] && !cycles.length ? (
+        <EmptyState text="Sem renda principal cadastrada" detail="Os ciclos vão de um recebimento da renda principal até a véspera do próximo. Cadastre a renda para ver o planejamento por ciclo."
+          action="Cadastrar minha renda" onAction={() => router.push('/renda')} />
+      ) : sum ? (
+        <>
+          <PeriodNavigator sum={sum} canBack={at > 0} canForward={at < periods.length - 1} onMove={move} />
+          {sum.period.status === 'atual' ? <MoneyToday sum={sum} accountCents={free?.accountCents ?? projection.startCents} savedCents={saved} /> : null}
+          <PeriodTotals sum={sum} />
+          {sum.period.status !== 'atual' && current ? (
+            <Txt t="small" color="textMuted" financial>
+              Hoje: disponível {brl(current.availableCents ?? 0)} até {dm(current.period.to)}.
+            </Txt>
+          ) : null}
+        </>
+      ) : null}
+
       {overdue.length ? (
         <View>
           <SectionHeader title={overdue.length === 1 ? 'Em atraso' : `Em atraso (${overdue.length})`} />
@@ -76,25 +137,35 @@ function Flow({ finance, day: asked }: { finance: Finance; day: ISODate | null }
           </Panel>
         </View>
       ) : null}
-      <MonthCalendar cal={cal} today={today} selected={day.date} tightest={ymOf(tightest) === month ? tightest : null}
-        onSelect={setSelected} onMonth={changeMonth} />
-      <DayDetail day={day} today={today} />
-      <StepProjection p={projection} />
-      <CommitmentPanel c={commitment} />
-      <View>
-        <SectionHeader title="Movimentos do mês" />
-        <Txt t="small" color="textSecondary" style={{ marginBottom: 8 }}>{ymLong(month)}</Txt>
-        {cal.days.some((d) => d.movements.length) ? (
+      {sum && pending.length ? (
+        <View>
+          <SectionHeader title={`A pagar no ${sum.period.kind === 'ciclo' ? 'ciclo' : 'mês'}`} />
           <Panel style={{ paddingVertical: 2 }}>
-            {cal.days.flatMap((d) => d.movements).map((move, index) => (
-              <View key={`${move.date}-${move.descricao}-${index}`}>
+            {pending.slice(0, 5).map((move, index) => (
+              <View key={`pend-${move.date}-${move.descricao}-${index}`}>
                 {index > 0 ? <Divider /> : null}
-                <MoneyRow {...movementRow(move)} dateMark={dateMark(move.date)} onPress={payTarget(move)} />
+                <WeekRow move={move} snapshot={s} />
               </View>
             ))}
           </Panel>
-        ) : <EmptyState text="Nenhum movimento neste mês" />}
+          {pending.length > 5 ? <Txt t="small" color="textMuted" style={{ marginTop: 6 }}>Mais {pending.length - 5} nos lançamentos abaixo.</Txt> : null}
+        </View>
+      ) : null}
+      {sum ? (
+        <View>
+          <SectionHeader title="Lançamentos por dia" />
+          <PeriodGroups key={`${sum.period.from}:${view}`} sum={sum} today={today} />
+        </View>
+      ) : null}
+
+      <View style={{ gap: 10 }}>
+        <SectionHeader title="Calendário" />
+        <MonthCalendar cal={cal} today={today} selected={day.date} tightest={ymOf(tightest) === month ? tightest : null}
+          onSelect={setSelected} onMonth={changeMonth} />
+        <DayDetail day={day} today={today} />
       </View>
+      <StepProjection p={projection} />
+      <CommitmentPanel c={commitment} />
     </>
   )
 }

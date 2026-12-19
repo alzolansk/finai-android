@@ -1,9 +1,11 @@
 /**
- * Simulador de compra (Fase 7): valor, à vista ou no cartão em até 24 parcelas, e o dia. Mostra o
- * veredito dos próximos 6 meses (menor saldo de cada mês com e sem a compra), as parcelas, o livre,
- * o comprometimento da renda, a primeira data que cabe e a estimativa do dia a dia ao lado, sem
- * mudar o veredito. Nada é gravado aqui: "Fiz a compra: lançar" abre o formulário preenchido, e o
- * sim é o botão de salvar dele. A lista de desejos fica embaixo.
+ * Simulador de compra (Fase 7, conselho de 19/12): valor, à vista ou no cartão em até 24 parcelas,
+ * o dia e a categoria. O veredito (Confortável, Apertado, Não recomendado) junta o fluxo lançado
+ * dos próximos 6 meses, o dia a dia que ainda vai sair, o que as metas pedem e o limite da
+ * categoria (`purchaseAdvice`), com cada motivo escrito. Embaixo, o menor saldo de cada mês com e
+ * sem a compra, as parcelas, o livre, o comprometimento da renda e a primeira data que cabe pelo
+ * fluxo. Nada é gravado aqui: "Fiz a compra: lançar" abre o formulário preenchido, e o sim é o
+ * botão de salvar dele. A lista de desejos fica embaixo.
  */
 import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
@@ -12,12 +14,13 @@ import { Keyboard, StyleSheet, View } from 'react-native'
 import { dateIn } from '@agent/interpret'
 import { dm, dmy, fullDate, ymLong, type ISODate } from '@domain/civil'
 import { brl } from '@domain/money'
-import { MAX_SIM_PARCELS, percent, SIM_HORIZON_MONTHS, simulatePurchase, wishlistPlan, type Verdict } from '@domain/plan'
-import { accountChoices } from '@domain/transactions'
+import { MAX_SIM_PARCELS, percent, purchaseAdvice, SIM_HORIZON_MONTHS, wishlistPlan, type AdviceLevel, type PurchaseSimulation, type ReasonTone } from '@domain/plan'
+import { accountChoices, suggestCategory } from '@domain/transactions'
+import { CATEGORIAS } from '@domain/types'
 
 import { applyAmountKey } from '@/components/amount-entry'
 import { AmountKeys } from '@/components/amount-keys'
-import { Badge, Button, Divider, HeroAmount, IconButton, icons, Panel, SectionHeader, TextAction, Txt } from '@/components/base'
+import { Badge, Button, Divider, HeroAmount, Icon, IconButton, icons, Panel, SectionHeader, TextAction, Txt } from '@/components/base'
 import { Choices } from '@/components/controls'
 import { Field } from '@/components/form'
 import { MonthLowsChart } from '@/components/plan'
@@ -25,11 +28,14 @@ import { Sheet } from '@/components/sheet'
 import { useApp } from '@/state/app'
 import { useToday } from '@/state/finance'
 import { useWishlist } from '@/state/plan'
+import { useColors } from '@/theme/theme'
 
 const AT_ONCE = 'À vista'
 const DATE_MODES = ['Hoje', 'Outra data'] as const
 const QUICK = [1, 2, 3, 6, 10, 12, 24]
-const TONE: Record<Verdict, 'accent' | 'warn' | 'bad'> = { Cabe: 'accent', Apertado: 'warn', 'Não cabe': 'bad' }
+const PURCHASE_CATEGORY = 'Compras'
+const TONE: Record<AdviceLevel, 'accent' | 'warn' | 'bad'> = { Confortável: 'accent', Apertado: 'warn', 'Não recomendado': 'bad' }
+const AUTO = 'Automática'
 const monthOf = (ym: string) => ymLong(ym).replace(/ de \d{4}$/, '').toLowerCase()
 
 export default function Simular() {
@@ -51,15 +57,20 @@ export default function Simular() {
   const [otherDate, setOtherDate] = useState('')
   const [focused, setFocused] = useState(false)
   const [saved, setSaved] = useState<string | null>(null)
+  // A categoria decide o limite que pesa no conselho; sem escolha, a sugerida pela descrição.
+  const [catChoice, setCatChoice] = useState<string>(AUTO)
   const wish = useWishlist()
 
   const card = method === AT_ONCE ? null : method
   const data: ISODate | null = dateMode === 'Hoje' ? today : dateIn(otherDate, today)
   const past = data != null && data < today
   const name = descricao.trim() || 'Compra'
-  const sim = useMemo(() => (cents > 0 && data && !past
-    ? simulatePurchase(snapshot, today, { valorCentavos: cents, data, cartao: card, parcelas: card ? parcelas : 1 }, name)
-    : null), [snapshot, today, cents, data, past, card, parcelas, name])
+  const suggested = useMemo(() => suggestCategory(snapshot, descricao)?.categoria ?? PURCHASE_CATEGORY, [snapshot, descricao])
+  const categoria = catChoice === AUTO ? suggested : catChoice
+  const advice = useMemo(() => (cents > 0 && data && !past
+    ? purchaseAdvice(snapshot, today, { valorCentavos: cents, data, cartao: card, parcelas: card ? parcelas : 1, categoria }, name)
+    : null), [snapshot, today, cents, data, past, card, parcelas, name, categoria])
+  const sim = advice?.sim ?? null
   const wishes = useMemo(() => wishlistPlan(snapshot, today, wish.items), [snapshot, today, wish.items])
   const fields = { onFocus: () => setFocused(true), onBlur: () => setFocused(false) }
 
@@ -70,7 +81,7 @@ export default function Simular() {
   const launch = () => {
     if (!sim) return
     router.replace({ pathname: '/lancar', params: {
-      valor: String(cents), descricao: name, data: sim.input.data,
+      valor: String(cents), descricao: name, data: sim.input.data, categoria,
       ...(card ? { conta: card, parcelas: String(parcelas) } : {}),
     } })
   }
@@ -113,32 +124,43 @@ export default function Simular() {
           {data && !past ? <Txt t="small" color="textSecondary">{fullDate(data)}</Txt>
             : <Txt t="small" color="error">{past ? 'Escolha hoje ou um dia à frente.' : 'Digite um dia válido.'}</Txt>}
         </Group>
+        <Group title="Categoria">
+          <Choices label="Categoria da compra" options={[AUTO, ...CATEGORIAS]} selected={catChoice} onChange={setCatChoice} scroll />
+          <Txt t="small" color="textSecondary">{catChoice === AUTO ? `${suggested}, pela descrição. ` : ''}O limite da categoria entra no conselho.</Txt>
+        </Group>
       </Panel>
 
-      {!sim ? (
-        cents > 0 ? null : <Txt t="support" color="textSecondary">Digite o valor para ver se cabe nos próximos {SIM_HORIZON_MONTHS} meses.</Txt>
+      {!advice || !sim ? (
+        cents > 0 ? null : <Txt t="support" color="textSecondary">Digite o valor para ver se a compra cabe nos próximos {SIM_HORIZON_MONTHS} meses, com o dia a dia, as metas e o limite.</Txt>
       ) : (
         <>
           <Panel style={{ gap: 8 }}>
             <View style={styles.between}>
-              <Txt t="titleSmall" style={{ flex: 1 }}>Nos próximos {SIM_HORIZON_MONTHS} meses</Txt>
-              <Badge label={sim.verdict} tone={TONE[sim.verdict]} />
+              <Txt t="titleSmall" style={{ flex: 1 }}>Posso comprar?</Txt>
+              <Badge label={advice.level} tone={TONE[advice.level]} />
             </View>
-            <Txt t="support" financial accessibilityLiveRegion="polite">{sim.sentence}</Txt>
-            {sim.estimate?.note ? (
-              <View style={{ gap: 2 }}>
-                <Txt t="smallStrong" color="textSecondary">Estimativa do dia a dia, à parte</Txt>
-                <Txt t="small" color="textSecondary" financial>{sim.estimate.note}</Txt>
-              </View>
-            ) : null}
+            <Txt t="support" accessibilityLiveRegion="polite">{advice.sentence}</Txt>
+            <View style={{ gap: 6 }}>
+              {advice.reasons.map((r) => <Reason key={r.topic} tone={r.tone} text={r.text} />)}
+            </View>
             {sim.verdict === 'Não cabe' ? (
               sim.firstViable ? (
                 <View style={{ gap: 2 }}>
-                  <Txt t="small" financial>Mantendo a margem de segurança, a primeira data em que cabe é {dmy(sim.firstViable)}.</Txt>
+                  <Txt t="small" financial>Pelo que está lançado, mantendo a margem de segurança, a primeira data em que cabe é {dmy(sim.firstViable)}.</Txt>
                   <TextAction label={`Simular em ${dm(sim.firstViable)}`} onPress={() => setDate(sim.firstViable!)} />
                 </View>
-              ) : <Txt t="small">Mantendo a margem de segurança, não cabe nos próximos 6 meses.</Txt>
+              ) : <Txt t="small">Pelo que está lançado, mantendo a margem de segurança, não cabe nos próximos 6 meses.</Txt>
             ) : null}
+            <Txt t="small" color="textMuted">
+              Só aqui entram a estimativa do dia a dia, o que as metas pedem e o limite da categoria. O que já foi lançado não é contado de novo.
+            </Txt>
+          </Panel>
+          <Panel style={{ gap: 8 }}>
+            <View style={styles.between}>
+              <Txt t="titleSmall" style={{ flex: 1 }}>Pelo que está lançado</Txt>
+              <Txt t="small" color="textSecondary">{SIM_HORIZON_MONTHS} meses</Txt>
+            </View>
+            <Txt t="support" financial>{sim.sentence}</Txt>
             <Divider />
             <Facts sim={sim} card={card} />
             <MonthLowsChart months={sim.months} marginCents={sim.marginCents} />
@@ -149,7 +171,7 @@ export default function Simular() {
                 <Txt t="smallStrong" financial color={m.withCents < sim.marginCents ? 'error' : 'textPrimary'} style={{ minWidth: 104, textAlign: 'right' }}>{brl(m.withCents)}</Txt>
               </View>
             ))}
-            <Txt t="small" color="textMuted">Menor saldo de cada mês, sem e com a compra. Fonte: Agenda · simulação: nada foi registrado.</Txt>
+            <Txt t="small" color="textMuted">Menor saldo de cada mês, sem e com a compra, sem estimativa. Fonte: Agenda · simulação: nada foi registrado.</Txt>
           </Panel>
           <Button primary label="Fiz a compra: lançar" onPress={launch} />
           <Button label={saved ?? 'Guardar na lista de desejos'} disabled={saved != null}
@@ -178,7 +200,7 @@ export default function Simular() {
               <IconButton label={`Descer ${desejo.nome} na ordem`} icon={icons.down} onPress={() => wish.move(desejo.id, 1)} />
               <View style={{ flex: 1 }} />
               <TextAction label="Simular" onPress={() => {
-                setCents(desejo.valorCentavos); setDescricao(desejo.nome); setMethod(AT_ONCE); setParcelas(1); setEditAmount(false); setSaved(null)
+                setCents(desejo.valorCentavos); setDescricao(desejo.nome); setMethod(AT_ONCE); setParcelas(1); setEditAmount(false); setSaved(null); setCatChoice(AUTO)
                 setDate(quando ?? today)
               }} />
               <TextAction label="Remover" onPress={() => wish.remove(desejo.id)} />
@@ -190,7 +212,7 @@ export default function Simular() {
   )
 }
 
-function Facts({ sim, card }: { sim: ReturnType<typeof simulatePurchase>; card: string | null }) {
+function Facts({ sim, card }: { sim: PurchaseSimulation; card: string | null }) {
   const { payments } = sim.schedule
   const first = payments[0], last = payments[payments.length - 1]
   const { before, after } = sim.free
@@ -218,6 +240,18 @@ function Facts({ sim, card }: { sim: ReturnType<typeof simulatePurchase>; card: 
           {`Em ${monthOf(sim.commitment.after.month)}, os compromissos passam de ${percent(sim.commitment.before.ratio!)} para ${percent(sim.commitment.after.ratio!)} da renda${sim.commitment.after.high ? ', acima de 60%' : ''}.`}
         </Fact>
       ) : null}
+    </View>
+  )
+}
+
+/** Um motivo do conselho, com o tom: de pé, pede atenção ou não fecha. */
+function Reason({ tone, text }: { tone: ReasonTone; text: string }) {
+  const c = useColors()
+  const look = { ok: { icon: icons.check, color: c.income }, warn: { icon: icons.warning, color: c.warning }, bad: { icon: icons.warning, color: c.error } }[tone]
+  return (
+    <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+      <View style={{ paddingTop: 2 }}><Icon name={look.icon} size={14} color={look.color} /></View>
+      <Txt t="small" financial color={tone === 'ok' ? 'textSecondary' : tone === 'warn' ? 'warning' : 'error'} style={{ flex: 1 }}>{text}</Txt>
     </View>
   )
 }
