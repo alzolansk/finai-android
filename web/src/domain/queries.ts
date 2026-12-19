@@ -284,9 +284,14 @@ export function explainChange(ref: FreeReference, s: Snapshot, free: FreeToSpend
 export interface SavingsCapacity {
   /** Cabe guardar agora sem passar da margem antes da próxima renda: é o livre. */
   agoraCents: number
-  /** Média da sobra dos próximos meses (entradas − contas, parcelas e a estimativa do dia a dia). */
+  /**
+   * Capacidade de poupança antes dos gastos variáveis: a média da sobra dos próximos meses
+   * (entradas − contas, faturas, parcelas e gastos já lançados). A estimativa do dia a dia não é
+   * descontada (ela só entra no "Posso comprar?"); o que já foi lançado conta.
+   */
   porMesCents: number
   meses: { month: YM; cents: number }[]
+  /** A média do dia a dia, só para mostrar ao lado: não sai do `porMesCents`. */
   estimativaMensalCents: number | null
 }
 
@@ -294,15 +299,13 @@ export function savingsCapacity(s: Snapshot, today: ISODate, free: FreeToSpend |
   const current = ymOf(today)
   const v = spendable(s)
   const provision = variableProvision(v.contas, v.transacoes, v.dividas, today)
-  const average = provision?.monthlyAverageCents ?? 0
   const meses: { month: YM; cents: number }[] = []
   for (let i = 1; i <= 6; i++) {
     const m = ymAdd(current, i)
     const flow = monthCashFlow(v.contas, v.transacoes, v.dividas, m, today)
     const totals = monthTotals(flow)
     const aportes = [...flow.recorrentes, ...flow.avulsas].filter(isGoalContribution).reduce((a, t) => a + t.valorCentavos, 0)
-    const known = flow.avulsas.filter((t) => t.tipo === TIPO.Gasto).reduce((a, t) => a + t.valorCentavos, 0) + flow.payable.filter((c) => !c.recorrente).reduce((a, c) => a + c.valorCentavos, 0)
-    meses.push({ month: m, cents: totals.entraCents - totals.saiCents + aportes - Math.max(0, average - known) })
+    meses.push({ month: m, cents: totals.entraCents - totals.saiCents + aportes })
   }
   const porMes = Math.max(0, Math.trunc(meses.reduce((a, m) => a + m.cents, 0) / meses.length))
   return { agoraCents: free?.freeCents ?? 0, porMesCents: porMes, meses, estimativaMensalCents: provision?.monthlyAverageCents ?? null }

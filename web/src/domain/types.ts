@@ -268,6 +268,28 @@ export interface Meta {
   preservado: Record<string, unknown> | null
   /** Referências do livre por dia, para "O que mudou no meu dinheiro?". */
   criadoEm: number
+  /**
+   * iOS/web: como os aportes das metas se dividem entre os recebimentos e quanto as metas pesam no
+   * "Posso comprar?". Ausente = o padrão (`planningOf`). Vai no backup em `web.planejamento`.
+   */
+  planejamento?: Planejamento | null
+}
+
+/**
+ * Como o valor mensal das metas se divide entre os recebimentos da renda principal de cada mês:
+ * `automatico`, na proporção do valor de cada recebimento; `unico`, tudo no recebimento de ordem
+ * `recebimento` (0 = o primeiro do mês); `personalizado`, os percentuais de `partes`, na ordem dos
+ * recebimentos do mês.
+ */
+export type AporteModo = 'automatico' | 'unico' | 'personalizado'
+
+export interface Planejamento {
+  aportes: { modo: AporteModo; recebimento: number; partes: number[] }
+  /**
+   * Compra que tira do que as metas pedem: `proteger` (padrão) dá "Não recomendado"; `flexivel`,
+   * "Apertado" (as metas podem esperar).
+   */
+  metasNaCompra: 'proteger' | 'flexivel'
 }
 
 export interface Snapshot {

@@ -467,7 +467,7 @@ async function dispatch(tool: string, raw: Record<string, unknown>, env: Env): P
       return {
         tool: 'quanto_posso_guardar()', sources: [{ label: 'Planos › Metas', target: { kind: 'tela', tela: 'planos' } }],
         nota: 'Origem: Agenda para "agora"; média dos próximos 6 meses com a estimativa do dia a dia para "por mês". Recomendação não desconta do livre.',
-        text: `Agora cabe guardar até ${brl(c.agoraCents)} sem passar da margem antes da próxima renda${o.free ? ` (${dm(o.free.nextIncome.date)})` : ''}.\n\nOlhando os próximos 6 meses, cabe guardar cerca de ${brl(c.porMesCents)} por mês${c.estimativaMensalCents != null ? `, já contando ${brl(c.estimativaMensalCents)} por mês de gastos do dia a dia` : ' (sem estimativa do dia a dia: falta histórico)'}.`,
+        text: `Agora cabe guardar até ${brl(c.agoraCents)} sem passar da margem antes da próxima renda${o.free ? ` (${dm(o.free.nextIncome.date)})` : ''}.\n\nOlhando os próximos 6 meses, a capacidade de poupança antes dos gastos variáveis é de cerca de ${brl(c.porMesCents)} por mês${c.estimativaMensalCents != null ? `. Seu dia a dia costuma levar ${brl(c.estimativaMensalCents)} por mês e não foi descontado` : ''}.`,
       }
     }
 

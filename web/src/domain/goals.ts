@@ -44,6 +44,34 @@ export function goalAsks(objetivos: Objetivo[], today: ISODate): GoalAsk[] {
   return out
 }
 
+/**
+ * O plano mensal de cada meta para o planejamento por período: o valor do mês fica fixo durante o
+ * mês, calculado com o que faltava no começo dele (aportes deste mês em diante voltam para a conta),
+ * então lançar um aporte não muda o pedido, só o que falta separar. Repete igual nos meses
+ * seguintes até o prazo (`cap`, exclusivo). Reserva contínua: o aporte mensal planejado. `from`:
+ * o mês e o dia em que o período de hoje começou, quando não é o mês de hoje.
+ */
+export interface GoalPlan { id: number; nome: string; monthlyCents: number; prioridade: number; cap: YM | null }
+
+export function goalPlans(objetivos: Objetivo[], transacoes: Transacao[], today: ISODate, from: { month: YM; since: ISODate } | null = null): GoalPlan[] {
+  // No ciclo que começou no mês passado (salário de 30/12), o plano conta a partir daquele mês.
+  const cur = from?.month ?? ymOf(today)
+  const start = from?.since ?? ymAtDay(cur, 1)
+  const out: GoalPlan[] = []
+  for (const o of objetivos) {
+    if (o.concluidoEm != null) continue
+    if (isOpenReserve(o)) {
+      if (o.aporteMensalCentavos > 0) out.push({ id: o.id, nome: o.nome, monthlyCents: o.aporteMensalCentavos, prioridade: o.prioridade, cap: null })
+      continue
+    }
+    const fromThisMonth = transacoes.filter((t) => isGoalContribution(t) && t.objetivoId === o.id && t.data >= start).reduce((a, t) => a + t.valorCentavos, 0)
+    const base = Math.max(0, o.valorAlvoCentavos - Math.max(0, o.valorGuardadoCentavos - fromThisMonth))
+    const months = Math.max(1, ymDiff(cur, ymOf(o.prazo)))
+    if (base > 0) out.push({ id: o.id, nome: o.nome, monthlyCents: Math.ceil(base / months), prioridade: o.prioridade, cap: ymAdd(cur, months) })
+  }
+  return out
+}
+
 export interface GoalConflict {
   goalId: number
   goalName: string
@@ -134,7 +162,10 @@ export interface GoalStatus {
 }
 
 export interface GoalsStatus {
+  /** Capacidade de poupança antes dos gastos variáveis (`savingsCapacity`). */
   fitsCents: number
+  /** A média do dia a dia, só para mostrar: não sai do `fitsCents`. */
+  dailyCents: number | null
   asksCents: number
   /** O conflito, se a pessoa não escolheu "Manter". */
   conflict: GoalConflict | null
@@ -147,7 +178,8 @@ export interface GoalsStatus {
  * mesma conta para a tela de Metas, o Início e a resposta do Intelligence.
  */
 export function goalsStatus(s: Snapshot, today: ISODate, free: FreeToSpend | null): GoalsStatus {
-  const fits = savingsCapacity(s, today, free).porMesCents
+  const capacity = savingsCapacity(s, today, free)
+  const fits = capacity.porMesCents
   const found = resolveConflict(s.objetivos, fits, today)
   const kept = found ? avisosOf(s).some((a) => a.id === conflictId(found.goalId) && a.estado === 'dispensado') : false
   const conflict = kept ? null : found
@@ -165,7 +197,7 @@ export function goalsStatus(s: Snapshot, today: ISODate, free: FreeToSpend | nul
       progress: isOpenReserve(goal) ? 0 : Math.min(1, goal.valorGuardadoCentavos / Math.max(1, goal.valorAlvoCentavos)),
     }
   })
-  return { fitsCents: fits, asksCents: asks.reduce((a, x) => a + x.monthlyCents, 0), conflict, goals }
+  return { fitsCents: fits, dailyCents: capacity.estimativaMensalCents, asksCents: asks.reduce((a, x) => a + x.monthlyCents, 0), conflict, goals }
 }
 
 // ── itens da meta ───────────────────────────────────────────────────────

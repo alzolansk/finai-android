@@ -9,6 +9,7 @@ import {
   DEFAULT_MARGIN_CENTS, emptyMeta, type Acompanhamento, type Assinatura, type Cartao, type Conta, type ContaBancaria, type Divida, type Fatura,
   type Importacao, type ItemMeta, type Memoria, type Objetivo, type Orcamento, type RegraCategoria, type Snapshot, type TipoContaBancaria, type Transacao,
 } from './types'
+import { readPlanning } from './split'
 
 export const BACKUP_FORMAT = 'finai-backup'
 /** A versão do schema do Room que esta web conhece (FINAI_DB_VERSION no Android). */
@@ -297,6 +298,8 @@ export function decodeBackup(text: string, arquivo: string, now: number): Decode
   meta.contasBancarias = Array.isArray(web.contasBancarias) ? (web.contasBancarias as unknown[]).filter((x): x is string => typeof x === 'string') : bankAccountsOf(transacoes)
   meta.origemBackup = { exportedAt, schemaVersion: version, arquivo, importadoEm: now, fuso: zoneLabel(zone) }
   meta.preservado = Object.keys(preservado).length ? preservado : null
+  const planejamento = readPlanning(web.planejamento)
+  if (planejamento) meta.planejamento = planejamento
 
   const datas = transacoes.map((t) => t.data).sort()
   const rendas = transacoes.filter((t) => t.tipo === 'Receita' && t.recorrente && t.faturaId == null).length
@@ -484,6 +487,8 @@ export function encodeBackup(s: Snapshot, now: number): string {
     pagamentos: Object.fromEntries(s.contas.filter((c) => c.pagoCom).map((c) => [String(c.id), c.pagoCom])),
     metas: Object.fromEntries(s.objetivos.filter((g) => g.itens?.length).map((g) => [String(g.id), { itens: g.itens }])),
   }
+  // Só quem mudou a divisão dos aportes leva a chave: os backups de antes não mudam.
+  if (s.meta.planejamento) (root.web as Record<string, unknown>).planejamento = s.meta.planejamento
   return JSON.stringify(root, null, 2)
 }
 
