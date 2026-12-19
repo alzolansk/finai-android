@@ -47,7 +47,7 @@ export function HeroAmount({ cents, color = 'textPrimary' }: { cents: number; co
 export type IconName = { ios: string; web: string }
 export const symbol = (ios: string, web: string): IconName => ({ ios, web })
 
-export function Icon({ name, size = 22, color }: { name: IconName; size?: number; color: string }) {
+export function Icon({ name, size = 18, color }: { name: IconName; size?: number; color: string }) {
   return (
     <SymbolView name={{ ios: name.ios, android: name.web, web: name.web } as SymbolViewProps['name']}
       size={size} tintColor={color} resizeMode="scaleAspectFit" accessible={false} style={{ width: size, height: size }} />
@@ -106,7 +106,7 @@ export const icons = {
 
 export function Panel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useColors()
-  return <View style={[styles.panel, { backgroundColor: c.surface, borderColor: c.borderHairline }, style]}>{children}</View>
+  return <View style={[styles.panel, { backgroundColor: c.surface }, style]}>{children}</View>
 }
 
 export function Divider() {
@@ -138,8 +138,8 @@ export function IconButton({ label, icon, onPress }: { label: string; icon: Icon
   const c = useColors()
   return (
     <MotionPressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-      style={[styles.iconButton, { backgroundColor: c.surfaceMuted }]}>
-      <Icon name={icon} size={20} color={c.iris} />
+      hitSlop={4} style={[styles.iconButton, { backgroundColor: c.surface }]}>
+      <Icon name={icon} size={16} color={c.textSecondary} />
     </MotionPressable>
   )
 }
@@ -184,23 +184,24 @@ export function MoneyRow({ title, subtitle, cents, transfer, dateMark, category,
     <>
       {dateMark ? (
         <View style={[styles.mono, { backgroundColor: c.surfaceMuted }]} accessible={false}>
-          <Txt t="label" color="textMuted">{dateMark.weekday}</Txt>
-          <Txt t="titleSmall">{dateMark.day}</Txt>
+          <Txt t="label" color="textMuted" style={{ fontSize: 10, lineHeight: 12 }}>{dateMark.weekday}</Txt>
+          <Txt t="smallStrong" style={{ lineHeight: 16 }}>{dateMark.day}</Txt>
         </View>
       ) : (
         <View style={[styles.mono, { backgroundColor: category?.background ?? c.irisSoft }]} accessible={false}>
-          <Icon name={category?.icon ?? icons.wallet} color={category?.color ?? c.iris} size={18} />
+          <Icon name={category?.icon ?? icons.wallet} color={category?.color ?? c.iris} size={15} />
         </View>
       )}
       <View style={styles.rowText}>
-        <Txt t="titleSmall">{title}</Txt>
-        {subtitle ? <Txt t="small" color={state === 'late' ? 'error' : 'textMuted'}>{subtitle}</Txt> : null}
-        {badges?.length ? <View style={styles.badges}>{badges.map((b) => <Badge key={b} label={b} />)}</View> : null}
+        <Txt t="body" style={{ fontWeight: '500' }} numberOfLines={2}>{title}</Txt>
+        {subtitle || badges?.length ? (
+          <Txt t="small" color={state === 'late' ? 'error' : 'textMuted'} numberOfLines={1}>{[subtitle, ...(badges ?? [])].filter(Boolean).join(' · ')}</Txt>
+        ) : null}
       </View>
-      <Txt t="bodyStrong" financial color={income ? 'income' : 'textPrimary'} style={styles.rowAmount}>
+      <Txt t="body" financial color={income ? 'income' : 'textPrimary'} style={[styles.rowAmount, { fontWeight: '600' }]}>
         {amount}
       </Txt>
-      {onPress ? <Icon name={icons.chevron} size={13} color={c.textMuted} /> : null}
+      {onPress ? <Icon name={icons.chevron} size={11} color={c.textDisabled} /> : null}
     </>
   )
   return onPress ? (
@@ -260,18 +261,17 @@ export function LoadingState() {
 
 const styles = StyleSheet.create({
   amount: { fontVariant: ['tabular-nums'] },
-  panel: { borderRadius: radius.panel, borderWidth: StyleSheet.hairlineWidth, padding: space.panel },
+  panel: { borderRadius: radius.panel, padding: space.panel },
   button: { minHeight: 44, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 9, alignItems: 'center', justifyContent: 'center' },
   textAction: { minHeight: 44, justifyContent: 'center', flexShrink: 1 },
-  iconButton: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', minHeight: 36, marginBottom: 4, gap: 8 },
+  iconButton: { width: 38, height: 38, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', minHeight: 32, marginBottom: 6, gap: 8 },
   track: { height: 6, borderRadius: radius.xs, overflow: 'hidden', marginVertical: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.row, minHeight: 54, paddingVertical: 6 },
-  rowText: { flex: 1, gap: 3 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.row, minHeight: 52, paddingVertical: 7 },
+  rowText: { flex: 1, gap: 2 },
   rowAmount: { flexShrink: 1, maxWidth: '43%', textAlign: 'right' },
-  mono: { width: 36, height: 36, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
-  badge: { borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5, alignSelf: 'flex-start' },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 },
+  mono: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  badge: { borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
   state: { alignItems: 'flex-start', gap: 8 },
   skeleton: { flex: 1, padding: space.screen, paddingTop: 90, gap: space.section },
   skeletonLine: { height: 14, borderRadius: radius.sm },

@@ -5,7 +5,7 @@ O que construir e por quê está em `planning.md` (fases 0–7) e `planning-v2.m
 O histórico detalhado de cada entrega (causas de bugs, decisões, o que foi e não foi validado)
 está em `docs/HISTORICO.md`: consulte a seção do assunto antes de mexer numa área, não leia inteiro.
 
-## Estado atual (02/12/2026)
+## Estado atual (19/12/2026)
 
 App de finanças pessoais, **uso pessoal** (não vai para a Play Store; `RELEASE.md` e `play-store/`
 são só referência). Kotlin + Compose, Room **v22** (`FINAI_DB_VERSION`), `minSdk` 26, `targetSdk` 34.
@@ -197,6 +197,16 @@ Apple ID grátis. Sem EAS.
   pago** (no vencimento, hoje ou outra data; `components/paid-on.tsx`). Meta e reserva ganharam
   "Quanto está guardado hoje" (`saveGoal` com `guardadoCentavos`, como o "Saldo atual" do Android:
   corrige o número sem criar movimento). 267 testes web, 134 iOS. **Não validado:** no iPhone.
+
+- **Redesenho do iOS (19/12):** menos informação por tela, sem mudar páginas nem recursos. Ícones
+  menores (padrão 18; linhas 15 em marca de 32), painéis sem contorno, títulos um degrau abaixo.
+  **Início:** livre com "Em conta hoje" e "Como foi calculado?", depois "Próximos 7 dias" (atrasados
+  primeiro), 2 avisos visíveis (dispensar virou texto), objetivos em uma linha e entradas e saídas
+  por último com uma frase ("Neste mês, sobrou"). Saiu a faixa de três saldos (o "depois da renda"
+  foi para a conta do livre). **Transações:** totais numa linha, período rolando de lado, selos
+  dentro do subtítulo. Planejar com menos notas de rodapé. Lançar e Intelligence não mudaram.
+  Conferido: `tsc`, lint, `npm test` e as telas no navegador (390 px, claro e escuro).
+  **Não validado:** no iPhone.
 
 ## Regras que continuam valendo
 

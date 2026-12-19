@@ -9,7 +9,7 @@ export function GlassInput({ icon, ...props }: TextInputProps & { icon: IconName
   const c = useColors()
   return (
     <GlassSurface corner={radius.pill} style={styles.shell}>
-      <Icon name={icon} color={c.textSecondary} size={20} />
+      <Icon name={icon} color={c.textSecondary} size={16} />
       <TextInput placeholderTextColor={c.textSecondary} maxFontSizeMultiplier={maxFontSizeMultiplier}
         {...props} style={[type.support, styles.input, { color: c.textPrimary }]} />
     </GlassSurface>

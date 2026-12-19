@@ -187,7 +187,7 @@ export function StepProjection({ p }: { p: FlowProjection }) {
       {p.tightest.causa ? <Txt t="small" color="textSecondary">Depois de {p.tightest.causa}.</Txt> : null}
       {p.negative ? <Notice text={`O saldo fica negativo em ${dm(p.tightest.date)}. Veja o que vence antes disso no calendário.`} />
         : p.belowMargin ? <Notice tone="warn" text={`O saldo fica abaixo da margem de segurança de ${brl(p.marginCents)} em ${dm(p.tightest.date)}.`} /> : null}
-      <Txt t="small" color="textMuted">Fonte: Agenda, sem a estimativa do dia a dia. Linha tracejada: margem de segurança.</Txt>
+      <Txt t="small" color="textMuted">Linha tracejada: margem de segurança.</Txt>
     </Panel>
   )
 }
@@ -220,7 +220,7 @@ export function CommitmentPanel({ c }: { c: IncomeCommitment }) {
           {c.high ? <Notice tone="warn" text={`Acima de ${percent(COMMITMENT_WARN)}, sobra pouco para o dia a dia e para imprevistos.`} /> : null}
         </>
       )}
-      <Txt t="small" color="textMuted">Faturas, contas a pagar, gastos fixos e parcelas de dívidas. O gasto do dia a dia e os aportes em metas não entram.</Txt>
+      <Txt t="small" color="textMuted">Faturas, contas, gastos fixos e parcelas, sem o dia a dia.</Txt>
     </Panel>
   )
 }

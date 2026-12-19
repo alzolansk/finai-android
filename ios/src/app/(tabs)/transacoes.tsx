@@ -12,7 +12,7 @@ import { fullDate } from '@domain/civil'
 import { brl, count } from '@domain/money'
 import { TX_PERIODS, activeFilters, listTransactions } from '@domain/transactions'
 
-import { Badge, Divider, EmptyState, IconButton, icons, MoneyRow, Panel, TextAction, Txt } from '@/components/base'
+import { Badge, Divider, EmptyState, IconButton, icons, MoneyRow, TextAction, Txt } from '@/components/base'
 import { Choices } from '@/components/controls'
 import { GlassInput } from '@/components/glass-input'
 import { tabBarClearance } from '@/components/navigation'
@@ -20,11 +20,11 @@ import { listRow } from '@/components/transactions'
 import { useApp } from '@/state/app'
 import { useToday } from '@/state/finance'
 import { useTxFilter } from '@/state/transactions'
-import { useColors } from '@/theme/theme'
+import { useTheme } from '@/theme/theme'
 import { radius, space } from '@/theme/type'
 
 export default function Transacoes() {
-  const c = useColors()
+  const { colors: c, valuesHidden } = useTheme()
   const insets = useSafeAreaInsets()
   const today = useToday()
   const snapshot = useApp((state) => state.snapshot)
@@ -52,18 +52,17 @@ export default function Transacoes() {
           </View>
           <GlassInput icon={icons.search} accessibilityLabel="Buscar transações" placeholder="Buscar por nome, categoria ou conta"
             autoCorrect={false} returnKeyType="search" value={filter.query} onChangeText={(query) => set({ query })} />
-          <Choices label="Período" options={TX_PERIODS} selected={filter.periodo} onChange={(periodo) => set({ periodo })} />
+          <Choices label="Período" options={TX_PERIODS} selected={filter.periodo} onChange={(periodo) => set({ periodo })} scroll />
           {chips.length ? (
             <View style={styles.chips}>
               {chips.map((chip) => <Badge key={chip} label={chip} tone="accent" />)}
               <TextAction label="Limpar filtros" onPress={() => set({ tipo: 'Tudo', conta: null, categoria: null })} />
             </View>
           ) : null}
-          <Panel style={styles.totals}>
-            <Total label="Entradas" cents={result.inCents} income />
-            <Total label="Saídas" cents={-result.outCents} />
-            <Total label={count(result.count, 'lançamento', 'lançamentos')} cents={result.inCents - result.outCents} signed />
-          </Panel>
+          <Txt t="small" color="textSecondary" financial style={styles.summary}
+            accessibilityLabel={valuesHidden ? `${count(result.count, 'lançamento', 'lançamentos')}, valores ocultos` : undefined}>
+            {count(result.count, 'lançamento', 'lançamentos')} · entrou {brl(result.inCents)} · saiu {brl(result.outCents)}
+          </Txt>
         </View>
       }
       ListEmptyComponent={snapshot.transacoes.length === 0 ? (
@@ -92,21 +91,9 @@ export default function Transacoes() {
   )
 }
 
-function Total({ label, cents, income = false, signed = false }: { label: string; cents: number; income?: boolean; signed?: boolean }) {
-  return (
-    <View style={{ flex: 1, gap: 2 }}>
-      <Txt t="label" color="textSecondary" numberOfLines={1}>{label.toUpperCase()}</Txt>
-      <Txt t="smallStrong" financial color={income ? 'income' : cents < 0 && signed ? 'error' : 'textPrimary'} numberOfLines={1}
-        adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 14 }}>
-        {signed && cents > 0 ? '+ ' : ''}{brl(cents)}
-      </Txt>
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
   title: { flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  totals: { flexDirection: 'row', gap: 8, paddingVertical: 10 },
+  summary: { marginTop: 2 },
   dayHeader: { flexDirection: 'row', alignItems: 'center', marginTop: 11, marginBottom: 4, gap: 8 },
 })

@@ -225,7 +225,7 @@ function Source({ icon, title, detail, onPress }: { icon: IconName; title: strin
   return (
     <MotionPressable accessibilityRole="button" accessibilityLabel={`${title}. ${detail}`} onPress={onPress}
       style={[styles.source, { backgroundColor: c.surface }]}>
-      <View style={[styles.sourceIcon, { backgroundColor: c.irisSoft }]}><Icon name={icon} color={c.iris} size={20} /></View>
+      <View style={[styles.sourceIcon, { backgroundColor: c.irisSoft }]}><Icon name={icon} color={c.iris} size={16} /></View>
       <View style={{ flex: 1, gap: 2 }}>
         <Txt t="titleSmall">{title}</Txt>
         <Txt t="small" color="textSecondary">{detail}</Txt>
@@ -422,7 +422,7 @@ function Line({ item, fatura, open, onToggle, onOpen, onCategory }: {
 
 const styles = StyleSheet.create({
   source: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radius.md, minHeight: 64 },
-  sourceIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  sourceIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   rowCenter: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   lineBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   catIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },

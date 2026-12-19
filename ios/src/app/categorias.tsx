@@ -40,7 +40,7 @@ export default function Categorias() {
               {i > 0 ? <Divider /> : null}
               <MotionPressable accessibilityRole="button" accessibilityLabel={`${name}: ${value}`} accessibilityHint={limit != null ? 'Editar o limite' : 'Dar um limite'}
                 onPress={() => router.push({ pathname: '/limite', params: { categoria: name } })} style={styles.row}>
-                <View style={[styles.icon, { backgroundColor: st.background }]}><Icon name={st.icon} size={18} color={st.color} /></View>
+                <View style={[styles.icon, { backgroundColor: st.background }]}><Icon name={st.icon} size={15} color={st.color} /></View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Txt>{name}</Txt>
                   <Txt t="small" color="textSecondary" financial>{limit != null ? `${brl(spent)} de ${brl(limit)}` : `${brl(spent)} no mês`}</Txt>
@@ -59,5 +59,5 @@ export default function Categorias() {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 8 },
-  icon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
 })

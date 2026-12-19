@@ -73,7 +73,7 @@ export default function Ia() {
 
       <Panel style={{ gap: 8 }}>
         <View style={styles.row}>
-          <Icon name={icons.chip} size={20} color={c.iris} />
+          <Icon name={icons.chip} size={16} color={c.iris} />
           <View style={{ flex: 1 }}>
             <Txt t="bodyStrong">{APPLE_NAME}</Txt>
             <Txt t="small" color="textSecondary">Apple Intelligence, no aparelho e sem internet</Txt>

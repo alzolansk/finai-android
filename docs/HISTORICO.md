@@ -7,6 +7,30 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**FinAI iOS: redesenho de telas (19/12/2026).** Pedido do usuário depois de usar no iPhone: "excesso
+de informações na tela", perdido no Início e em Transações, ícones grandes. Regra dada: mudar o
+design, não as páginas; Intelligence e o fluxo do "+" ficam como estão. O protótipo V2 em artifact
+serviu só de ideia (livre primeiro, o resto atrás de um toque).
+- **Base (`theme/type.ts`, `components/base.tsx`):** `Icon` padrão 22→18; `IconButton` 44→38 com
+  `hitSlop` (toque continua 44) e ícone cinza 16; `MoneyRow` com marca 36→32, ícone 15, título em
+  peso 500, valor 600, chevron mais apagado; selos viram texto no subtítulo ("Moradia · Nubank ·
+  Repetição"). `Panel` sem borda. `headline` 28→26, `title` 22→20, `subtitle` 19→17; mais ar entre
+  seções (`space.section` 22). `Choices` ganhou `scroll` (uma linha, rola de lado) e chips em pílula
+  de 36 com `hitSlop`.
+- **Início:** ordem nova: livre → próximos 7 dias (atrasados juntos, com uma linha "N em atraso") →
+  Para você saber (2 visíveis; "Dispensar" virou ação de texto, o botão cheio fica para o que
+  resolve) → cartões → objetivos (nome, selo, barra, guardado de alvo; o resto do texto está em
+  Planejar › Metas) → entradas e saídas. `BalanceStrip` saiu: "Em conta hoje" fica no cartão do livre
+  (abre a Carteira), menor saldo e "depois da renda" estão em "Como foi calculado?". `FlowPanel` mostra
+  "Neste mês, sobrou R$ X" com entrou/saiu na legenda, no lugar das três linhas de total.
+- **Transações:** a faixa de três totais virou uma linha ("4 lançamentos · entrou · saiu"), o período
+  não quebra mais em duas linhas.
+- **Planejar e outros:** notas de rodapé encurtadas ou tiradas quando repetiam o que a tela já mostra;
+  ícones de Perfil, Categorias, Ecossistema, Importar e IA menores.
+- **Conferido:** `tsc`, lint, `npm test` no `ios/` (nada compartilhado mudou, então o `web/` não foi
+  rodado), Início, Transações e Planejar no navegador a 390 px, claro e escuro, console sem erro.
+  **Não validado:** no iPhone (a barra nativa e o Dynamic Type grande com os tamanhos novos).
+
 **FinAI iOS: teste de notificação, Siri e App Group (02/12/2026).** Relatado no iPhone:
 - **O teste de notificação nunca chegava:** a tela dizia "pode sair do app para ver", e sair do app refaz o
   plano de avisos, que começava com `cancelAllScheduledNotificationsAsync`: o teste agendado para 5 s era

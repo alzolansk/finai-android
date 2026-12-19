@@ -202,7 +202,7 @@ export function NavTab({ label, icon, index, isFocused, ref: _ref, href: _href, 
 function TabGlyph({ label, icon, color, compact }: { label: string; icon: IconName; color: string; compact: boolean }) {
   return (
     <>
-      <Icon name={icon} size={20} color={color} />
+      <Icon name={icon} size={18} color={color} />
       {!compact ? <Txt t="label" maxFontSizeMultiplier={1} numberOfLines={1} style={{ color }}>{label}</Txt> : null}
     </>
   )

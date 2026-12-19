@@ -74,7 +74,6 @@ function Flow({ finance, day: asked }: { finance: Finance; day: ISODate | null }
               </View>
             ))}
           </Panel>
-          <Txt t="small" color="textSecondary" style={{ marginTop: 6 }}>Já pagou? Toque e marque o dia em que pagou: o saldo fica como foi.</Txt>
         </View>
       ) : null}
       <MonthCalendar cal={cal} today={today} selected={day.date} tightest={ymOf(tightest) === month ? tightest : null}
@@ -120,7 +119,7 @@ function Budget() {
               {totals.semUso ? ` · ${totals.semUso} sem uso há mais de 45 dias` : ''}.
             </Txt>
             <Rows>{lines.map((line) => <SubscriptionRow key={line.assinatura.id} line={line} />)}</Rows>
-            <Txt t="small" color="textMuted" style={{ marginTop: 6 }}>O iPhone não conta ao app se você usa um serviço. “Sem uso” só aparece quando você marca “Usei hoje” na assinatura.</Txt>
+            <Txt t="small" color="textMuted" style={{ marginTop: 6 }}>“Sem uso” aparece quando você marca “Usei hoje” e o tempo passa.</Txt>
           </>
         ) : <EmptyState text="Nenhuma assinatura cadastrada" detail="Cadastre as que você paga para ver o custo no ano." action="Cadastrar" onAction={() => router.push('/assinatura')} />}
       </View>
@@ -156,7 +155,6 @@ function CategoryWatches({ today }: { today: ISODate }) {
         })}
       </Rows>
       {error ? <Notice text={error} /> : null}
-      <Txt t="small" color="textMuted" style={{ marginTop: 6 }}>Criados no Intelligence. Quando passa, o aviso aparece no Início, em “Para você saber”.</Txt>
     </View>
   )
 }
@@ -186,7 +184,7 @@ function Goals() {
         ))}
         {g.essential ? (
           <Txt t="small" color="textMuted" financial>
-            Custo essencial: {brl(g.essential.monthlyCents)} por mês (contas fixas, parcelas e o avulso de moradia, mercado, saúde, transporte, educação e serviços; lazer e compras ficam fora).
+            Custo essencial: {brl(g.essential.monthlyCents)} por mês, sem lazer e compras.
           </Txt>
         ) : null}
       </View>

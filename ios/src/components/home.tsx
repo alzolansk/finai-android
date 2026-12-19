@@ -11,8 +11,8 @@ import Svg, { G, Line, Rect } from 'react-native-svg'
 import { makeRecurring, reopenBill } from '@data/commands'
 import type { Movement } from '@domain/cashflow'
 import { dm, type ISODate } from '@domain/civil'
-import { HOME_PERIODS, yearExtremes, yearHeadline, type HomeBalances, type HomePeriod, type InboxItem, type PeriodFlow } from '@domain/home'
-import { brl, brlSigned, brlSpoken } from '@domain/money'
+import { HOME_PERIODS, yearExtremes, yearHeadline, type HomePeriod, type InboxItem, type PeriodFlow } from '@domain/home'
+import { brl } from '@domain/money'
 import type { Snapshot } from '@domain/types'
 
 import { Badge, Button, Divider, Icon, icons, MoneyRow, Panel, TextAction, Txt } from '@/components/base'
@@ -43,32 +43,6 @@ function useAct() {
 
 const commit = <R,>(spec: NewAction<R>) => useApp.getState().commit(spec)
 
-// ── saldo hoje · menor saldo · depois do salário ────────────────────────
-
-export function BalanceStrip({ b }: { b: HomeBalances }) {
-  const { valuesHidden } = useTheme()
-  const items = [
-    { label: 'Saldo hoje', cents: b.todayCents, note: 'em conta' },
-    { label: 'Menor saldo', cents: b.lowest.cents, note: dm(b.lowest.date) },
-    { label: 'Depois do salário', cents: b.afterIncome.cents, note: dm(b.afterIncome.date) },
-  ]
-  return (
-    <Panel style={styles.strip}>
-      {items.map((item, i) => (
-        <View key={item.label} style={[styles.stripCell, i > 0 && styles.stripDivider]}
-          accessible accessibilityLabel={`${item.label}: ${valuesHidden ? 'valor oculto' : brlSpoken(item.cents)}, ${item.note}`}>
-          <Txt t="label" color="textSecondary" numberOfLines={2}>{item.label.toUpperCase()}</Txt>
-          <Txt t="smallStrong" financial color={item.cents < 0 ? 'error' : 'textPrimary'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
-            style={{ fontSize: 14 }}>
-            {brl(item.cents)}
-          </Txt>
-          <Txt t="small" color="textMuted">{item.note}</Txt>
-        </View>
-      ))}
-    </Panel>
-  )
-}
-
 // ── gráfico do período ──────────────────────────────────────────────────
 
 export function FlowPanel({ flow, onPeriod }: { flow: PeriodFlow; onPeriod: (p: HomePeriod) => void }) {
@@ -82,10 +56,13 @@ export function FlowPanel({ flow, onPeriod }: { flow: PeriodFlow; onPeriod: (p: 
   return (
     <Panel style={{ gap: 10 }}>
       <Choices label="Período do gráfico" options={HOME_PERIODS} selected={flow.period} onChange={onPeriod} segmented />
-      <View style={{ gap: 6 }}>
-        <Total label="Entradas" cents={flow.inCents} color="income" />
-        <Total label="Saídas" cents={-flow.outCents} />
-        <Total label="Sobra" cents={flow.leftCents} color={flow.leftCents < 0 ? 'error' : 'textPrimary'} signed strong />
+      <View style={{ gap: 2 }} accessible accessibilityLabel={valuesHidden ? `${PERIOD_LEAD[flow.period]}: valor oculto` : speakMoney(summary)}>
+        <Txt t="support" color="textSecondary">{PERIOD_LEAD[flow.period]}, {flow.leftCents < 0 ? 'faltou' : 'sobrou'}</Txt>
+        <Txt t="display" financial color={flow.leftCents < 0 ? 'error' : 'textPrimary'}>{brl(Math.abs(flow.leftCents))}</Txt>
+        <View style={styles.legend}>
+          <Legend color={c.income} label={`Entrou ${valuesHidden ? '••••' : brl(flow.inCents)}`} />
+          <Legend color={c.textSecondary} label={`Saiu ${valuesHidden ? '••••' : brl(flow.outCents)}`} />
+        </View>
       </View>
       {valuesHidden ? null : flow.inCents === 0 && flow.outCents === 0 ? (
         <Txt t="small" color="textSecondary">Nenhum movimento neste período.</Txt>
@@ -111,11 +88,7 @@ export function FlowPanel({ flow, onPeriod }: { flow: PeriodFlow; onPeriod: (p: 
           </View>
         </View>
       )}
-      <View style={styles.legend}>
-        <Legend color={c.income} label="Entradas" />
-        <Legend color={c.textSecondary} label="Saídas" />
-        {flow.partial ? <Txt t="small" color="textMuted">Mais claro: com previsão</Txt> : null}
-      </View>
+      {flow.partial && !valuesHidden ? <Txt t="small" color="textMuted">Barras mais claras incluem o que ainda está previsto.</Txt> : null}
       {flow.year && flow.period === 'Ano' && !flow.year.isEmpty ? (
         <View style={{ gap: 6 }}>
           <Divider />
@@ -128,21 +101,12 @@ export function FlowPanel({ flow, onPeriod }: { flow: PeriodFlow; onPeriod: (p: 
           ))}
         </View>
       ) : null}
-      <Txt t="small" color="textMuted">Fonte: Agenda. Transferência entre contas não entra; aporte em meta conta como saída.</Txt>
     </Panel>
   )
 }
 
-function Total({ label, cents, color = 'textPrimary', signed = false, strong = false }: {
-  label: string; cents: number; color?: 'income' | 'error' | 'textPrimary'; signed?: boolean; strong?: boolean
-}) {
-  return (
-    <View style={styles.totalRow}>
-      <Txt t={strong ? 'bodyStrong' : 'support'} color={strong ? 'textPrimary' : 'textSecondary'} style={{ flex: 1 }}>{label}</Txt>
-      <Txt t={strong ? 'bodyStrong' : 'support'} financial color={color} style={{ flexShrink: 1, textAlign: 'right' }}>{signed ? brlSigned(cents) : brl(cents)}</Txt>
-    </View>
-  )
-}
+/** O começo da frase do período: "Neste mês, sobrou R$ 820,00". */
+const PERIOD_LEAD: Record<HomePeriod, string> = { Semana: 'Nesta semana', Mês: 'Neste mês', '3 meses': 'Nos últimos 3 meses', Ano: 'Neste ano' }
 
 function Legend({ color, label }: { color: string; label: string }) {
   return (
@@ -236,9 +200,9 @@ export function InboxCard({ item, snapshot, today, principal }: { item: InboxIte
   return (
     <Panel style={{ gap: 8 }}>
       <View style={styles.inboxHead}>
-        <View style={[styles.inboxIcon, { backgroundColor: toneSoft }]} accessible={false}><Icon name={icon} size={17} color={toneColor} /></View>
-        <View style={{ flex: 1, gap: 3 }}>
-          <Txt t="titleSmall">{item.title}</Txt>
+        <View style={[styles.inboxIcon, { backgroundColor: toneSoft }]} accessible={false}><Icon name={icon} size={14} color={toneColor} /></View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Txt t="body" style={{ fontWeight: '600' }}>{item.title}</Txt>
           <Txt t="support" color="textSecondary" financial={item.kind === 'fechamento' || item.kind === 'coach' || item.kind === 'limite' || item.kind === 'acompanhamento'}>{item.body}</Txt>
         </View>
         {item.valueCents > 0 && (item.kind === 'conta' || item.kind === 'entrada' || item.kind === 'fixo') ? (
@@ -246,14 +210,14 @@ export function InboxCard({ item, snapshot, today, principal }: { item: InboxIte
         ) : null}
       </View>
       {closing && (closing.diffs.length || closing.missing.length) ? (
-        <View style={{ gap: 4, paddingLeft: 44 }}>
+        <View style={{ gap: 4, paddingLeft: 38 }}>
           {closing.missing.map((m) => <Txt key={m.name} t="small" color="textSecondary" financial>Não apareceu: {m.name}, que costuma ser {brl(m.cents)}.</Txt>)}
           {closing.diffs.map((d) => <Txt key={d.categoria} t="small" color="textSecondary" financial>{d.categoria}: {brl(d.cents)} (média {brl(d.averageCents)})</Txt>)}
         </View>
       ) : null}
       <View style={styles.inboxActions}>
         {actions.map((a) => <View key={a.label} style={{ flexGrow: 1 }}><Button label={a.label} primary={a.primary} disabled={busy} onPress={a.run} /></View>)}
-        <View style={{ flexGrow: 1 }}><Button label={dismissLabel} disabled={busy} onPress={drop} /></View>
+        <TextAction label={dismissLabel} onPress={() => { if (!busy) drop() }} />
       </View>
       {error ? <Txt t="small" color="error" accessibilityRole="alert">{error}</Txt> : null}
     </Panel>
@@ -266,14 +230,10 @@ export function ConfirmBadge({ n }: { n: number }) {
 }
 
 const styles = StyleSheet.create({
-  strip: { flexDirection: 'row', paddingHorizontal: 4, paddingVertical: 10 },
-  stripCell: { flex: 1, gap: 3, paddingHorizontal: 8 },
-  stripDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: 'rgba(127,127,127,0.25)' },
-  totalRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   axis: { flexDirection: 'row', marginTop: 2 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   weekRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   inboxHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  inboxIcon: { width: 34, height: 34, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
-  inboxActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  inboxIcon: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  inboxActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16, paddingLeft: 38 },
 })

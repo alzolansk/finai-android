@@ -137,7 +137,7 @@ function Section({ icon, title, badge, children }: { icon: IconName; title: stri
   return (
     <Panel style={{ gap: 10 }}>
       <View style={styles.head}>
-        <View style={[styles.icon, { backgroundColor: c.irisSoft }]}><Icon name={icon} size={18} color={c.iris} /></View>
+        <View style={[styles.icon, { backgroundColor: c.irisSoft }]}><Icon name={icon} size={15} color={c.iris} /></View>
         <Txt t="titleSmall" style={{ flex: 1 }} accessibilityRole="header">{title}</Txt>
         {badge ? <Badge label={badge} /> : null}
       </View>
@@ -148,7 +148,7 @@ function Section({ icon, title, badge, children }: { icon: IconName; title: stri
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  icon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   step: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   num: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   switchRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 10 },

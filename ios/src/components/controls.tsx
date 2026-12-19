@@ -1,24 +1,26 @@
-import { StyleSheet, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 
 import { Txt } from '@/components/base'
 import { MotionPressable } from '@/components/motion'
 import { useColors } from '@/theme/theme'
 import { radius, space } from '@/theme/type'
 
-export function Choices<T extends string>({ label, options, selected, onChange, segmented = false }: {
+export function Choices<T extends string>({ label, options, selected, onChange, segmented = false, scroll = false }: {
   label: string; options: readonly T[]; selected: T; onChange: (value: T) => void; segmented?: boolean
+  /** Uma linha só, rolando de lado, em vez de quebrar em duas (o período das Transações). */
+  scroll?: boolean
 }) {
   const c = useColors()
-  return (
+  const group = (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[
-      styles.group, segmented && { backgroundColor: c.surfaceMuted, borderRadius: radius.md, padding: 3, gap: 3 },
+      styles.group, scroll && { flexWrap: 'nowrap' }, segmented && { backgroundColor: c.surfaceMuted, borderRadius: radius.md, padding: 3, gap: 3 },
     ]}>
       {options.map((option) => {
         const active = option === selected
         return (
           <MotionPressable key={option} accessibilityRole="radio" aria-checked={active}
-            feedback="selection" onPress={() => onChange(option)}
-            style={[styles.chip, segmented && { flexGrow: 1 }, {
+            feedback="selection" hitSlop={4} onPress={() => onChange(option)}
+            style={[styles.chip, segmented ? { flexGrow: 1 } : { borderRadius: radius.pill }, {
               backgroundColor: active ? (segmented ? c.surface : c.irisSoft) : segmented ? 'transparent' : c.surfaceMuted,
             }]}>
             <Txt t="button" color={active ? 'iris' : 'textSecondary'}>{option}</Txt>
@@ -26,6 +28,13 @@ export function Choices<T extends string>({ label, options, selected, onChange, 
         )
       })}
     </View>
+  )
+  if (!scroll) return group
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.screen }}
+      contentContainerStyle={{ paddingHorizontal: space.screen }}>
+      {group}
+    </ScrollView>
   )
 }
 
@@ -54,7 +63,7 @@ const styles = StyleSheet.create({
   group: { flexDirection: 'row', flexWrap: 'wrap', gap: space.chip },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   step: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  chip: { minHeight: 44, paddingHorizontal: 9, paddingVertical: 5, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
+  chip: { minHeight: 36, paddingHorizontal: 12, paddingVertical: 5, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
 })
 
 /**

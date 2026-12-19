@@ -76,7 +76,7 @@ function Stepper({ label, onPress, icon, disabled }: { label: string; onPress: (
   return (
     <MotionPressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled}
       onPress={onPress} style={[styles.step, { backgroundColor: colors.surfaceMuted, opacity: disabled ? 0.45 : 1 }]}>
-      <Icon name={icon} size={18} color={colors.iris} />
+      <Icon name={icon} size={15} color={colors.iris} />
     </MotionPressable>
   )
 }

@@ -69,7 +69,7 @@ export function Welcome() {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.screen, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32, gap: space.gap }}>
         <View style={{ gap: 6 }}>
           <View style={{ backgroundColor: c.irisSoft, width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, marginBottom: 10 }}>
-            <Icon name={icons.wallet} color={c.iris} size={24} />
+            <Icon name={icons.wallet} color={c.iris} size={20} />
           </View>
           <Txt t="headline" accessibilityRole="header">{step === 'setup' ? 'Comece pela sua renda' : 'Como você quer começar?'}</Txt>
           <Txt t="support" color="textMuted">Seus dados ficam neste iPhone. Nada é enviado a um servidor.</Txt>

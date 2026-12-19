@@ -47,7 +47,7 @@ export function BudgetHeader({ b, onRepeat }: { b: BudgetMonth; onRepeat: () => 
           <Txt t="small" color={b.total.tone === 'ok' ? 'textSecondary' : b.total.tone === 'warn' ? 'warning' : 'error'} financial>{b.total.note}</Txt>
         </View>
       ) : (
-        <Txt t="small" color="textMuted">Toque numa categoria para dar um limite. O selo diz se o ritmo do mês cabe nele.</Txt>
+        <Txt t="small" color="textMuted">Toque numa categoria para dar um limite.</Txt>
       )}
       {b.canRepeatPrevious ? <TextAction label="Repetir os limites do mês passado" onPress={onRepeat} /> : null}
     </Panel>
@@ -284,7 +284,7 @@ export function PrepayCard({ s }: { s: PrepaySuggestion }) {
       <Txt t="support" color="textSecondary" financial>
         {`Juros de ${p.ratePercent.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}% ao mês. Com ${brl(s.extra.cents)} previstos para ${dm(s.extra.date)}, antecipar ${brl(p.amountCents)} elimina ${p.installmentsCut === 1 ? 'a última parcela' : `as ${p.installmentsCut} últimas parcelas`} e economiza cerca de ${brl(p.savedCents)}.`}
       </Txt>
-      <Txt t="small" color="textMuted">É uma sugestão: nada muda no livre até você registrar. Peça o valor exato ao credor, o desconto real depende do contrato.</Txt>
+      <Txt t="small" color="textMuted">Sugestão: nada muda no livre até você registrar. O desconto real depende do contrato.</Txt>
     </View>
   )
 }
