@@ -15,6 +15,7 @@ import { MotionPressable } from '@/components/motion'
 import { monthsText, monthYear } from '@/format'
 import type { GoalCard } from '@/state/goals-model'
 import { categoryStyle } from '@/theme/categories'
+import { InfoLabel } from '@/components/info'
 import { useColors } from '@/theme/theme'
 import { radius } from '@/theme/type'
 
@@ -109,14 +110,20 @@ export function SubscriptionRow({ line }: { line: SubscriptionLine }) {
 
 // ── metas ───────────────────────────────────────────────────────────────
 
-export function CapacityPanel({ fits, asks, onIncome }: { fits: number; asks: number; onIncome: () => void }) {
+export function CapacityPanel({ fits, asks, dailyCents, onIncome }: { fits: number; asks: number; dailyCents: number | null; onIncome: () => void }) {
   const c = useColors()
   const ok = asks <= fits
   return (
     <Panel style={{ gap: 6 }}>
-      <Txt t="label" color="textSecondary">QUANTO CABE GUARDAR POR MÊS</Txt>
+      <InfoLabel label="CAPACIDADE DE POUPANÇA ANTES DOS GASTOS VARIÁVEIS" title="Capacidade de poupança antes dos gastos variáveis" text={[
+        'A média do que sobra por mês nos próximos 6 meses: entradas menos contas, faturas, parcelas e gastos já lançados.',
+        dailyCents != null
+          ? `O dia a dia (mercado, transporte, lazer) não é descontado. Ele costuma levar cerca de ${brl(dailyCents)} por mês e sai dessa sobra.`
+          : 'O dia a dia (mercado, transporte, lazer) não é descontado e sai dessa sobra.',
+        'A estimativa do dia a dia só entra no “Posso comprar?”.',
+      ]} />
       <Txt t="display" financial>{brl(fits)}</Txt>
-      <Txt t="small" color="textSecondary">Média da sobra dos próximos 6 meses, já sem contas, parcelas e o seu gasto do dia a dia.</Txt>
+      {dailyCents != null ? <Txt t="small" color="textMuted" financial>Dia a dia ≈ {brl(dailyCents)}/mês, não descontado</Txt> : null}
       {asks > 0 ? (
         <View style={{ gap: 2, marginTop: 6 }}>
           <View style={styles.between}>
@@ -124,7 +131,7 @@ export function CapacityPanel({ fits, asks, onIncome }: { fits: number; asks: nu
             <Txt t="bodyStrong" color={ok ? 'income' : 'warning'} financial>{brl(asks)}/mês</Txt>
           </View>
           <ProgressTrack progress={fits <= 0 ? 1 : asks / fits} color={ok ? c.income : c.warning} />
-          <Txt t="small" color={ok ? 'textMuted' : 'warning'} financial>{ok ? `Cabe, com ${brl(fits - asks)} de folga por mês.` : `Passa ${brl(asks - fits)} do que cabe.`}</Txt>
+          <Txt t="small" color={ok ? 'textMuted' : 'warning'} financial>{ok ? `${brl(fits - asks)} de folga, antes do dia a dia.` : `Passa ${brl(asks - fits)} da capacidade.`}</Txt>
         </View>
       ) : null}
       {fits === 0 ? <TextAction label="Conferir minha renda" onPress={onIncome} /> : null}

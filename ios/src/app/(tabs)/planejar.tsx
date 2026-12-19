@@ -16,6 +16,7 @@ import { Choices } from '@/components/controls'
 import {
   BudgetHeader, BudgetRow, CapacityPanel, ConflictCard, DebtPanel, GoalPanel, InstallmentRow, PrepayCard, Rows, SubscriptionRow,
 } from '@/components/goals'
+import { GoalSplitPanel } from '@/components/goal-split'
 import { WeekRow } from '@/components/home'
 import { CommitmentPanel, DayDetail, MonthCalendar, StepProjection } from '@/components/plan'
 import { MoneyToday, PeriodGroups, PeriodNavigator, PeriodTotals } from '@/components/period'
@@ -114,11 +115,11 @@ function Flow({ finance, day: asked }: { finance: Finance; day: ISODate | null }
       ) : sum ? (
         <>
           <PeriodNavigator sum={sum} canBack={at > 0} canForward={at < periods.length - 1} onMove={move} />
-          {sum.period.status === 'atual' ? <MoneyToday sum={sum} accountCents={free?.accountCents ?? projection.startCents} savedCents={saved} /> : null}
+          {sum.period.status === 'atual' ? <MoneyToday sum={sum} accountCents={free?.accountCents ?? projection.startCents} savedCents={saved} homeFreeCents={free ? free.freeCents : null} /> : null}
           <PeriodTotals sum={sum} />
           {sum.period.status !== 'atual' && current ? (
             <Txt t="small" color="textMuted" financial>
-              Hoje: disponível {brl(current.availableCents ?? 0)} até {dm(current.period.to)}.
+              Hoje: livre depois das metas {brl(current.availableCents ?? 0)} até {dm(current.period.to)}.
             </Txt>
           ) : null}
         </>
@@ -235,7 +236,8 @@ function Goals() {
   const loser = g.conflict ? g.active.find((x) => x.goal.id === g.conflict!.goalId)?.goal : null
   return (
     <>
-      <CapacityPanel fits={g.fitsCents} asks={g.asksCents} onIncome={() => router.push('/lancar')} />
+      <CapacityPanel fits={g.fitsCents} asks={g.asksCents} dailyCents={g.dailyCents} onIncome={() => router.push('/lancar')} />
+      <GoalSplitPanel />
       {g.conflict ? (
         <ConflictCard conflict={g.conflict} onMove={() => loser && void moveDeadline(loser, g.conflict!)} onKeep={() => void keepConflict(g.conflict!, g.today)} />
       ) : null}

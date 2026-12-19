@@ -102,6 +102,7 @@ export const icons = {
   widget: symbol('square.grid.2x2', 'widgets'),
   chip: symbol('cpu', 'memory'),
   live: symbol('dot.radiowaves.left.and.right', 'sensors'),
+  info: symbol('info.circle', 'info'),
 }
 
 export function Panel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {

@@ -1,7 +1,7 @@
 /**
  * Planejar › Fluxo por período (ciclo salarial ou mês): o navegador do período, o dinheiro de
- * hoje separado em saldo atual, provisionado, metas, margem e disponível, o resumo do período e os
- * lançamentos agrupados por dia, que abrem ao tocar. Os números vêm de `@domain/cycles`; aqui só
+ * hoje (em conta, comprometido com contas, separado nas metas, livre e livre depois das metas), o
+ * resumo do período com as metas divididas e os lançamentos agrupados por dia, que abrem ao tocar. Os números vêm de `@domain/cycles`; aqui só
  * se desenha.
  */
 import { router } from 'expo-router'
@@ -14,6 +14,7 @@ import { brl } from '@domain/money'
 
 import { Badge, Divider, Icon, IconButton, icons, MoneyRow, Panel, TextAction, Txt } from '@/components/base'
 import { payTarget } from '@/components/home'
+import { Expandable, InfoButton, InfoLabel } from '@/components/info'
 import { MotionPressable } from '@/components/motion'
 import { dateMark, movementRow } from '@/format'
 import { useColors } from '@/theme/theme'
@@ -47,93 +48,139 @@ export function PeriodNavigator({ sum, canBack, canForward, onMove }: {
   )
 }
 
-function Line({ label, cents, sign, strong, color, note }: {
-  label: string; cents: number; sign?: '+' | '−'; strong?: boolean; color?: 'income' | 'warning' | 'error' | 'iris' | 'textPrimary'; note?: string
+function Line({ label, cents, sign, strong, color, info, muted }: {
+  label: string; cents: number; sign?: '+' | '−'; strong?: boolean; color?: 'income' | 'warning' | 'error' | 'iris' | 'textPrimary' | 'textMuted'
+  info?: { title?: string; text: string | string[] }; muted?: boolean
 }) {
   return (
-    <View style={{ gap: 1 }}>
-      <View style={styles.between}>
-        <Txt t={strong ? 'bodyStrong' : 'support'} color={strong ? 'textPrimary' : 'textSecondary'} style={{ flex: 1 }}>{label}</Txt>
-        <Txt t={strong ? 'bodyStrong' : 'smallStrong'} financial color={color ?? 'textPrimary'}>{sign ? `${sign} ` : ''}{brl(cents)}</Txt>
+    <View style={styles.between}>
+      <View style={[styles.row, { flex: 1 }]}>
+        <Txt t={strong ? 'bodyStrong' : 'support'} color={strong ? 'textPrimary' : muted ? 'textMuted' : 'textSecondary'} style={{ flexShrink: 1 }}>{label}</Txt>
+        {info ? <InfoButton title={info.title ?? label} text={info.text} /> : null}
       </View>
-      {note ? <Txt t="small" color="textMuted" financial>{note}</Txt> : null}
+      <Txt t={strong ? 'bodyStrong' : 'smallStrong'} financial color={color ?? (muted ? 'textMuted' : 'textPrimary')}>{sign ? `${sign} ` : ''}{brl(cents)}</Txt>
     </View>
   )
 }
 
+const COMMITTED_INFO = (end: string) => [
+  `Contas, faturas, parcelas e gastos com data marcada que ainda vão sair até ${end}.`,
+  'Esse dinheiro continua na sua conta: ele só tem destino. Não foi separado.',
+]
+const SEPARATED_INFO = [
+  'O que você já guardou em metas e reservas.',
+  'Ele saiu do saldo em conta quando você lançou o aporte, então não é descontado de novo aqui.',
+]
+const GOALS_INFO = [
+  'A parte do valor mensal das metas que cabe a este período pela divisão escolhida em Planejar › Metas, menos os aportes já lançados.',
+  'Não entra no saldo projetado: só no livre depois das metas.',
+]
+
 /**
- * O dinheiro de hoje separado: saldo em conta, o que já tem destino (compromissos e metas), a
- * margem e o que sobra de verdade. O disponível parte do menor saldo previsto, que já desconta os
- * compromissos: nada sai duas vezes.
+ * O dinheiro de hoje, em duas contas que fecham: o saldo projetado (conta + entradas − o que está
+ * comprometido) e o livre (menor saldo − margem, o mesmo do Início no ciclo de hoje) e o livre
+ * depois das metas. O menor saldo já desconta o comprometido: nada sai duas vezes.
  */
-export function MoneyToday({ sum, accountCents, savedCents }: { sum: PeriodSummary; accountCents: number; savedCents: number }) {
+export function MoneyToday({ sum, accountCents, savedCents, homeFreeCents }: { sum: PeriodSummary; accountCents: number; savedCents: number; homeFreeCents: number | null }) {
   const c = useColors()
   const end = dm(sum.period.to)
-  const goals = sum.goalsPendingCents + sum.goalsScheduledPendingCents
   const low = sum.lowest
-  const lowRoom = low ? low.cents - sum.marginCents - sum.goalsPendingCents : 0
+  const free = sum.freeCents ?? 0
+  const afterGoals = free - sum.goalsPendingCents
+  const sameAsHome = homeFreeCents != null && homeFreeCents === Math.max(0, free)
   return (
-    <Panel style={{ gap: 8 }}>
-      <Txt t="label" color="textSecondary">SEU DINHEIRO HOJE</Txt>
+    <Panel style={{ gap: 10 }}>
       <View style={{ gap: 2 }}>
-        <Txt t="support" color="textSecondary">Disponível de verdade até {end}</Txt>
+        <InfoLabel label={`Livre depois das metas · até ${end}`} t="support" title="Livre depois das metas" text={[
+          `O livre até ${end} (menor saldo previsto menos a margem de segurança) menos o que as metas ainda pedem neste período.`,
+          sum.period.kind === 'ciclo' ? 'No ciclo de hoje, o livre é o mesmo número do Início.' : 'No mês, o livre vai até o último dia do mês; no Início, até a véspera da próxima renda.',
+          'Sem a estimativa do dia a dia: ela só entra no “Posso comprar?”.',
+        ]} />
         <Txt t="display" financial color={sum.availableCents ? 'textPrimary' : 'warning'}>{brl(sum.availableCents ?? 0)}</Txt>
+        <Txt t="small" color="textSecondary" financial>
+          {free < 0 ? `Falta prevista de ${brl(-free)} ${low ? `em ${dm(low.date)}` : ''}` : `Livre até ${end}${sameAsHome ? ' (igual ao Início)' : ''}: ${brl(free)}`}
+          {sum.goalsPendingCents ? ` · metas a separar ${brl(sum.goalsPendingCents)}` : ''}
+        </Txt>
       </View>
-      <View style={[styles.box, { backgroundColor: c.surfaceMuted }]}>
-        <Line label="Saldo atual em conta" cents={accountCents} />
-        {sum.incomePendingCents ? <Line label={`Entradas previstas até ${end}`} cents={sum.incomePendingCents} sign="+" color="income" /> : null}
-        <Line label="Provisionado para compromissos" cents={sum.provisionedCents} sign="−" />
-        {sum.goalsScheduledPendingCents ? <Line label="Aportes agendados" cents={sum.goalsScheduledPendingCents} sign="−" /> : null}
-        <Divider />
-        <Line label={`Saldo projetado em ${end}`} cents={sum.closingCents} strong color={sum.closingCents < 0 ? 'error' : 'textPrimary'} />
-      </View>
-      {low ? (
+      <Expandable label="Ver a conta" openLabel="Esconder a conta">
         <View style={[styles.box, { backgroundColor: c.surfaceMuted }]}>
-          <Line label={`Menor saldo previsto (${dm(low.date)})`} cents={low.cents} color={low.cents < 0 ? 'error' : 'textPrimary'} />
-          <Line label="Margem de segurança" cents={sum.marginCents} sign="−" />
-          {sum.goalsPendingCents ? <Line label="Metas: ainda a separar" cents={sum.goalsPendingCents} sign="−" /> : null}
+          <Line label="Em conta hoje" cents={accountCents} />
+          {sum.incomePendingCents ? <Line label={`Entradas até ${end}`} cents={sum.incomePendingCents} sign="+" color="income" /> : null}
+          <Line label="Comprometido com contas" cents={sum.committedCents} sign="−" info={{ text: COMMITTED_INFO(end) }} />
+          {sum.goalsScheduledPendingCents ? <Line label="Aportes agendados" cents={sum.goalsScheduledPendingCents} sign="−" /> : null}
           <Divider />
-          <Line label="Disponível de verdade" cents={Math.max(0, lowRoom)} strong color={lowRoom > 0 ? 'iris' : 'warning'}
-            note={lowRoom < 0 ? `Faltam ${brl(-lowRoom)} para manter a margem${sum.goalsPendingCents ? ' e as metas' : ''}.` : undefined} />
+          <Line label={`Saldo previsto em ${end}`} cents={sum.closingCents} strong color={sum.closingCents < 0 ? 'error' : 'textPrimary'} />
         </View>
-      ) : null}
-      <Txt t="small" color="textMuted" financial>
-        O menor saldo já desconta os compromissos e os aportes agendados: nada sai duas vezes.
-        {goals ? ` Para as metas neste período: ${brl(goals)}.` : ''}
-        {savedCents > 0 ? ` Já guardado nas metas: ${brl(savedCents)}, fora do saldo em conta.` : ''}
-      </Txt>
-      <Txt t="small" color="textMuted">Sem a estimativa do dia a dia: ela só entra no “Posso comprar?”.</Txt>
+        {low ? (
+          <View style={[styles.box, { backgroundColor: c.surfaceMuted }]}>
+            <Line label={`Menor saldo previsto · ${dm(low.date)}`} cents={low.cents} color={low.cents < 0 ? 'error' : 'textPrimary'}
+              info={{ title: 'Menor saldo previsto', text: 'O dia mais apertado até o fim do período. Ele já desconta o comprometido com contas e os aportes agendados: nada sai duas vezes.' }} />
+            <Line label="Margem de segurança" cents={sum.marginCents} sign="−" />
+            <Line label={`Livre até ${end}`} cents={free} strong color={free < 0 ? 'error' : 'textPrimary'} />
+            {sum.goalsPendingCents ? <Line label="Metas a separar" cents={sum.goalsPendingCents} sign="−" info={{ text: GOALS_INFO }} /> : null}
+            {sum.goalsPendingCents ? <Divider /> : null}
+            {sum.goalsPendingCents ? <Line label="Livre depois das metas" cents={Math.max(0, afterGoals)} strong color={afterGoals > 0 ? 'iris' : 'warning'} /> : null}
+          </View>
+        ) : null}
+      </Expandable>
+      {savedCents > 0 ? <Line label="Separado nas metas" cents={savedCents} muted info={{ text: SEPARATED_INFO }} /> : null}
     </Panel>
   )
 }
 
-/** O resumo do período: o que entra, o que sai e como termina. */
+/** O resumo do período: o que entra, o que sai e como termina. Explicações no ⓘ. */
 export function PeriodTotals({ sum }: { sum: PeriodSummary }) {
   const past = sum.period.status === 'passado'
   const noun = sum.period.kind === 'ciclo' ? 'ciclo' : 'mês'
-  const paidNote = sum.billsDoneCents && sum.billsDoneCents < sum.billsCents ? `${brl(sum.billsDoneCents)} já pagos` : undefined
-  const recvNote = sum.incomeDoneCents && sum.incomeDoneCents < sum.incomeCents ? `${brl(sum.incomeDoneCents)} já recebidos` : undefined
+  const end = dm(sum.period.to)
   return (
     <Panel style={{ gap: 8 }}>
       <Txt t="label" color="textSecondary">{`RESUMO DO ${noun.toUpperCase()}`}</Txt>
-      <Line label="Saldo inicial" cents={sum.openingCents} note={`No fim de ${dm(addDays(sum.period.from, -1))}: não é receita.`} />
-      <Line label={past ? 'Receitas' : 'Receitas previstas'} cents={sum.incomeCents} sign="+" color="income" note={recvNote} />
-      <Line label="Contas a pagar" cents={sum.billsCents} sign="−" note={paidNote ?? 'Contas, faturas, parcelas e gastos fixos.'} />
+      <Line label="Saldo inicial" cents={sum.openingCents}
+        info={{ text: [`O saldo no fim de ${dm(addDays(sum.period.from, -1))}.`, 'Não é receita: o “Saldo inicial” do cadastro e as conciliações aparecem em Ajustes de saldo.'] }} />
+      <Line label={past ? 'Receitas' : 'Receitas previstas'} cents={sum.incomeCents} sign="+" color="income" />
+      <Line label="Contas a pagar" cents={sum.billsCents} sign="−"
+        info={{ text: [`Contas, faturas, parcelas e gastos fixos de ${dm(sum.period.from)} a ${end}.`, sum.billsDoneCents ? `${brl(sum.billsDoneCents)} já pagos.` : 'Nenhuma paga ainda.'] }} />
       {sum.spentCents ? <Line label="Gastos lançados" cents={sum.spentCents} sign="−" /> : null}
-      <Line label="Aportes para metas" cents={sum.goalsRegisteredCents} sign="−"
-        note={sum.goalsPendingCents ? `Mais ${brl(sum.goalsPendingCents)} que as metas pedem e ainda não foram lançados (fora do saldo projetado).` : undefined} />
-      {sum.adjustCents ? <Line label="Ajustes de saldo" cents={Math.abs(sum.adjustCents)} sign={sum.adjustCents > 0 ? '+' : '−'} note="Conciliação e saldo inicial: não contam como receita." /> : null}
+      <Line label="Aportes lançados" cents={sum.goalsRegisteredCents} sign="−" />
+      {sum.adjustCents ? <Line label="Ajustes de saldo" cents={Math.abs(sum.adjustCents)} sign={sum.adjustCents > 0 ? '+' : '−'} /> : null}
       <Divider />
-      <Line label={past ? `Saldo no fim do ${noun}` : `Saldo projetado ao final`} cents={sum.closingCents} strong color={sum.closingCents < 0 ? 'error' : 'textPrimary'} />
+      <Line label={past ? `Saldo no fim do ${noun}` : 'Saldo projetado ao final'} cents={sum.closingCents} strong color={sum.closingCents < 0 ? 'error' : 'textPrimary'}
+        info={sum.period.openEnd ? { text: 'Fim estimado: nenhuma renda principal lançada depois desta.' } : undefined} />
       {sum.period.status === 'futuro' ? (
         <>
-          <Line label="Provisionado para compromissos" cents={sum.provisionedCents} />
-          <Line label="Disponível do período" cents={sum.availableCents ?? 0} color="iris"
-            note="O que o período acrescenta, sem furar a margem e depois das metas. A sobra de antes conta no período de hoje." />
+          <Line label="Comprometido com contas" cents={sum.committedCents} muted info={{ text: COMMITTED_INFO(end) }} />
+          <Line label="Livre depois das metas" cents={sum.availableCents ?? 0} color="iris"
+            info={{ text: ['O que este período acrescenta, sem passar da margem de segurança e depois do que as metas pedem nele.', 'A sobra de antes conta no período de hoje.'] }} />
         </>
       ) : null}
-      {sum.period.openEnd ? <Txt t="small" color="textMuted">Fim estimado: nenhuma renda principal lançada depois desta.</Txt> : null}
+      {sum.goals.length ? <GoalSplit sum={sum} /> : null}
     </Panel>
+  )
+}
+
+/** As metas no período: a parte de cada uma, o que já foi lançado e o que falta. */
+function GoalSplit({ sum }: { sum: PeriodSummary }) {
+  const past = sum.period.status === 'passado'
+  return (
+    <Expandable label={past ? 'Metas neste período' : `Metas: ${sum.goalsPendingCents ? `faltam ${brl(sum.goalsPendingCents)}` : 'em dia'}`}>
+      <View style={{ gap: 6 }}>
+        {sum.goals.map((g) => (
+          <View key={g.id} style={{ gap: 1 }}>
+            <View style={styles.between}>
+              <Txt t="support" style={{ flex: 1 }} numberOfLines={1}>{g.nome}</Txt>
+              <Txt t="smallStrong" financial color={g.pendingCents ? 'warning' : 'textSecondary'}>
+                {past ? brl(g.registeredCents) : g.pendingCents ? `faltam ${brl(g.pendingCents)}` : 'em dia'}
+              </Txt>
+            </View>
+            <Txt t="small" color="textMuted" financial>
+              {`${brl(g.askCents)} de ${brl(g.monthlyCents)} do mês · lançado ${brl(g.registeredCents)}`}
+              {g.carryCents > 0 ? ` · ${brl(g.carryCents)} que faltaram antes` : g.carryCents < 0 ? ` · ${brl(-g.carryCents)} guardados a mais antes` : ''}
+            </Txt>
+          </View>
+        ))}
+      </View>
+    </Expandable>
   )
 }
 
@@ -220,6 +267,7 @@ export function PeriodGroups({ sum, today }: { sum: PeriodSummary; today: ISODat
 
 const styles = StyleSheet.create({
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   navSpacer: { width: 32 },
   box: { borderRadius: radius.md, padding: 10, gap: 6 },
   groupRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },

@@ -29,7 +29,10 @@ export interface GoalCard {
 }
 
 export interface GoalsModel {
+  /** Capacidade de poupança antes dos gastos variáveis. */
   fitsCents: number
+  /** A média do dia a dia (não descontada da capacidade). */
+  dailyCents: number | null
   asksCents: number
   /** O conflito, se a pessoa não escolheu "Manter". */
   conflict: GoalConflict | null
@@ -56,6 +59,7 @@ export function computeGoals(s: Snapshot, today: ISODate, free: FreeToSpend | nu
   const active = all.filter((g) => g.goal.concluidoEm == null && g.seal !== 'Concluída').sort(byPriority)
   return {
     fitsCents: status.fitsCents,
+    dailyCents: status.dailyCents,
     asksCents: status.asksCents,
     conflict: status.conflict,
     active,

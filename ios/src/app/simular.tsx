@@ -1,10 +1,10 @@
 /**
  * Simulador de compra (Fase 7, conselho de 19/12): valor, à vista ou no cartão em até 24 parcelas,
- * o dia e a categoria. O veredito (Confortável, Apertado, Não recomendado) junta o fluxo lançado
- * dos próximos 6 meses, o dia a dia que ainda vai sair, o que as metas pedem e o limite da
- * categoria (`purchaseAdvice`), com cada motivo escrito. Embaixo, o menor saldo de cada mês com e
- * sem a compra, as parcelas, o livre, o comprometimento da renda e a primeira data que cabe pelo
- * fluxo. Nada é gravado aqui: "Fiz a compra: lançar" abre o formulário preenchido, e o sim é o
+ * o dia e a categoria. O veredito (Confortável, Apertado, Não recomendado) segue a ordem das
+ * prioridades: contas lançadas, margem, dia a dia, metas e limite da categoria (`purchaseAdvice`),
+ * com cada motivo escrito e a regra no ⓘ. Embaixo, o menor saldo de cada mês com e sem a compra
+ * em duas perspectivas (pelo lançado e realista, com o dia a dia e as metas), as parcelas, o livre,
+ * o comprometimento da renda e a primeira data que cabe pelo fluxo. Nada é gravado aqui: "Fiz a compra: lançar" abre o formulário preenchido, e o sim é o
  * botão de salvar dele. A lista de desejos fica embaixo.
  */
 import { router, useLocalSearchParams } from 'expo-router'
@@ -14,15 +14,16 @@ import { Keyboard, StyleSheet, View } from 'react-native'
 import { dateIn } from '@agent/interpret'
 import { dm, dmy, fullDate, ymLong, type ISODate } from '@domain/civil'
 import { brl } from '@domain/money'
-import { MAX_SIM_PARCELS, percent, purchaseAdvice, SIM_HORIZON_MONTHS, wishlistPlan, type AdviceLevel, type PurchaseSimulation, type ReasonTone } from '@domain/plan'
+import { MAX_SIM_PARCELS, percent, purchaseAdvice, SIM_HORIZON_MONTHS, wishlistPlan, type AdviceLevel, type AdviceReason, type PurchaseSimulation, type ReasonTone } from '@domain/plan'
 import { accountChoices, suggestCategory } from '@domain/transactions'
 import { CATEGORIAS } from '@domain/types'
 
 import { applyAmountKey } from '@/components/amount-entry'
 import { AmountKeys } from '@/components/amount-keys'
-import { Badge, Button, Divider, HeroAmount, Icon, IconButton, icons, Panel, SectionHeader, TextAction, Txt } from '@/components/base'
+import { Badge, Button, HeroAmount, Icon, IconButton, icons, Panel, TextAction, Txt } from '@/components/base'
 import { Choices } from '@/components/controls'
 import { Field } from '@/components/form'
+import { Expandable, InfoButton, InfoLabel } from '@/components/info'
 import { MonthLowsChart } from '@/components/plan'
 import { Sheet } from '@/components/sheet'
 import { useApp } from '@/state/app'
@@ -36,6 +37,7 @@ const QUICK = [1, 2, 3, 6, 10, 12, 24]
 const PURCHASE_CATEGORY = 'Compras'
 const TONE: Record<AdviceLevel, 'accent' | 'warn' | 'bad'> = { Confortável: 'accent', Apertado: 'warn', 'Não recomendado': 'bad' }
 const AUTO = 'Automática'
+const VIEWS = ['Pelo lançado', 'Realista'] as const
 const monthOf = (ym: string) => ymLong(ym).replace(/ de \d{4}$/, '').toLowerCase()
 
 export default function Simular() {
@@ -59,6 +61,7 @@ export default function Simular() {
   const [saved, setSaved] = useState<string | null>(null)
   // A categoria decide o limite que pesa no conselho; sem escolha, a sugerida pela descrição.
   const [catChoice, setCatChoice] = useState<string>(AUTO)
+  const [view, setView] = useState<(typeof VIEWS)[number]>(VIEWS[0])
   const wish = useWishlist()
 
   const card = method === AT_ONCE ? null : method
@@ -71,6 +74,7 @@ export default function Simular() {
     ? purchaseAdvice(snapshot, today, { valorCentavos: cents, data, cartao: card, parcelas: card ? parcelas : 1, categoria }, name)
     : null), [snapshot, today, cents, data, past, card, parcelas, name, categoria])
   const sim = advice?.sim ?? null
+  const months = advice ? (view === VIEWS[0] ? advice.perspectives.lancado : advice.perspectives.realista) : []
   const wishes = useMemo(() => wishlistPlan(snapshot, today, wish.items), [snapshot, today, wish.items])
   const fields = { onFocus: () => setFocused(true), onBlur: () => setFocused(false) }
 
@@ -126,52 +130,81 @@ export default function Simular() {
         </Group>
         <Group title="Categoria">
           <Choices label="Categoria da compra" options={[AUTO, ...CATEGORIAS]} selected={catChoice} onChange={setCatChoice} scroll />
-          <Txt t="small" color="textSecondary">{catChoice === AUTO ? `${suggested}, pela descrição. ` : ''}O limite da categoria entra no conselho.</Txt>
+          {catChoice === AUTO ? <Txt t="small" color="textSecondary">{suggested}, pela descrição.</Txt> : null}
         </Group>
       </Panel>
 
       {!advice || !sim ? (
-        cents > 0 ? null : <Txt t="support" color="textSecondary">Digite o valor para ver se a compra cabe nos próximos {SIM_HORIZON_MONTHS} meses, com o dia a dia, as metas e o limite.</Txt>
+        cents > 0 ? null : <Txt t="support" color="textSecondary">Digite o valor para ver se a compra cabe.</Txt>
       ) : (
         <>
           <Panel style={{ gap: 8 }}>
             <View style={styles.between}>
-              <Txt t="titleSmall" style={{ flex: 1 }}>Posso comprar?</Txt>
+              <View style={[styles.row, { flex: 1 }]}>
+                <Txt t="titleSmall">Posso comprar?</Txt>
+                <InfoButton title="Como o veredito é decidido" text={[
+                  'Pela ordem das prioridades: 1) contas lançadas, 2) margem de segurança, 3) dia a dia, 4) metas, 5) limite da categoria.',
+                  'Faltar dinheiro para o que está lançado ou usar a margem: Não recomendado. Com o dia a dia, faltar: Não recomendado; encostar na margem: Apertado.',
+                  advice.metasNaCompra === 'proteger'
+                    ? 'Tirar das metas: Não recomendado (as metas vêm antes). Dá para mudar para “Só avisar” em Planejar › Metas.'
+                    : 'Tirar das metas: Apertado (você marcou que elas podem esperar, em Planejar › Metas).',
+                  'Passar do limite da categoria: Apertado se dá para compensar na sobra dos outros limites do mês; senão, Não recomendado.',
+                  'Só aqui entram a estimativa do dia a dia, o que as metas pedem e o limite. O que já foi lançado não é contado de novo.',
+                ]} />
+              </View>
               <Badge label={advice.level} tone={TONE[advice.level]} />
             </View>
             <Txt t="support" accessibilityLiveRegion="polite">{advice.sentence}</Txt>
-            <View style={{ gap: 6 }}>
-              {advice.reasons.map((r) => <Reason key={r.topic} tone={r.tone} text={r.text} />)}
+            <View style={{ gap: 8 }}>
+              {advice.reasons.map((r) => <Reason key={r.topic} tone={r.tone} text={r.text} rule={r.rule} topic={r.topic} />)}
             </View>
             {sim.verdict === 'Não cabe' ? (
               sim.firstViable ? (
-                <View style={{ gap: 2 }}>
-                  <Txt t="small" financial>Pelo que está lançado, mantendo a margem de segurança, a primeira data em que cabe é {dmy(sim.firstViable)}.</Txt>
+                <View style={styles.between}>
+                  <Txt t="small" financial style={{ flex: 1 }}>Pelo lançado, cabe a partir de {dmy(sim.firstViable)}.</Txt>
                   <TextAction label={`Simular em ${dm(sim.firstViable)}`} onPress={() => setDate(sim.firstViable!)} />
                 </View>
-              ) : <Txt t="small">Pelo que está lançado, mantendo a margem de segurança, não cabe nos próximos 6 meses.</Txt>
+              ) : <Txt t="small">Pelo lançado, não cabe nos próximos {SIM_HORIZON_MONTHS} meses.</Txt>
             ) : null}
-            <Txt t="small" color="textMuted">
-              Só aqui entram a estimativa do dia a dia, o que as metas pedem e o limite da categoria. O que já foi lançado não é contado de novo.
-            </Txt>
           </Panel>
           <Panel style={{ gap: 8 }}>
+            <Choices label="Perspectiva da projeção" options={VIEWS} selected={view} onChange={setView} segmented />
             <View style={styles.between}>
-              <Txt t="titleSmall" style={{ flex: 1 }}>Pelo que está lançado</Txt>
+              <View style={[styles.row, { flex: 1 }]}>
+                <Txt t="titleSmall">{view === VIEWS[0] ? 'Projeção pelo lançado' : 'Projeção realista'}</Txt>
+                <InfoButton title={view === VIEWS[0] ? 'Projeção pelo lançado' : 'Projeção realista'} text={view === VIEWS[0]
+                  ? ['Só o que está na Agenda: contas, faturas, parcelas, rendas e aportes agendados.', 'Menor saldo de cada mês, sem e com a compra.']
+                  : [
+                    advice.daily ? `Soma a estimativa do dia a dia (cerca de ${brl(advice.daily.monthlyCents)} por mês, menos o que já foi lançado em cada mês).` : 'Sem estimativa do dia a dia: falta histórico de 2 meses.',
+                    advice.goalsPendingCents ? `E os aportes que as metas ainda pedem (${brl(advice.goalsPendingCents)} nos próximos meses), no início de cada ciclo.` : 'Nenhuma meta pede aporte no período.',
+                    'Menor saldo de cada mês, sem e com a compra. Só o simulador usa essa projeção.',
+                  ]} />
+              </View>
               <Txt t="small" color="textSecondary">{SIM_HORIZON_MONTHS} meses</Txt>
             </View>
-            <Txt t="support" financial>{sim.sentence}</Txt>
-            <Divider />
-            <Facts sim={sim} card={card} />
-            <MonthLowsChart months={sim.months} marginCents={sim.marginCents} />
-            {sim.months.map((m) => (
-              <View key={m.month} style={styles.between}>
-                <Txt t="small" color="textSecondary" style={{ flex: 1 }}>{ymLong(m.month)}</Txt>
-                <Txt t="small" financial color="textMuted">{brl(m.withoutCents)}</Txt>
-                <Txt t="smallStrong" financial color={m.withCents < sim.marginCents ? 'error' : 'textPrimary'} style={{ minWidth: 104, textAlign: 'right' }}>{brl(m.withCents)}</Txt>
+            <Txt t="small" color="textSecondary">{view === VIEWS[0] ? 'Só a Agenda' : 'Agenda + dia a dia + metas'}</Txt>
+            <MonthLowsChart months={months} marginCents={sim.marginCents} />
+            <Expandable label="Ver mês a mês">
+              <View style={{ gap: 4 }}>
+                <View style={styles.between}>
+                  <Txt t="label" color="textMuted" style={{ flex: 1 }}>MÊS</Txt>
+                  <Txt t="label" color="textMuted">SEM</Txt>
+                  <Txt t="label" color="textMuted" style={{ minWidth: 104, textAlign: 'right' }}>COM A COMPRA</Txt>
+                </View>
+                {months.map((m) => (
+                  <View key={m.month} style={styles.between}>
+                    <Txt t="small" color="textSecondary" style={{ flex: 1 }}>{ymLong(m.month)}</Txt>
+                    <Txt t="small" financial color="textMuted">{brl(m.withoutCents)}</Txt>
+                    <Txt t="smallStrong" financial color={m.withCents < sim.marginCents ? 'error' : 'textPrimary'} style={{ minWidth: 104, textAlign: 'right' }}>{brl(m.withCents)}</Txt>
+                  </View>
+                ))}
               </View>
-            ))}
-            <Txt t="small" color="textMuted">Menor saldo de cada mês, sem e com a compra, sem estimativa. Fonte: Agenda · simulação: nada foi registrado.</Txt>
+            </Expandable>
+          </Panel>
+          <Panel style={{ gap: 8 }}>
+            <Txt t="titleSmall">A compra</Txt>
+            <Facts sim={sim} card={card} />
+            <Txt t="small" color="textMuted">Simulação: nada foi registrado.</Txt>
           </Panel>
           <Button primary label="Fiz a compra: lançar" onPress={launch} />
           <Button label={saved ?? 'Guardar na lista de desejos'} disabled={saved != null}
@@ -180,8 +213,7 @@ export default function Simular() {
       )}
 
       <View style={{ gap: 8 }}>
-        <SectionHeader title="Lista de desejos" />
-        <Txt t="small" color="textSecondary">A ordem importa: cada item usa o que sobrou depois dos anteriores, à vista. É uma simulação: nada é registrado.</Txt>
+        <InfoLabel label="Lista de desejos" t="titleSmall" color="textPrimary" text={['A ordem importa: cada item usa o que sobrou depois dos anteriores, à vista.', 'É uma simulação: nada é registrado.']} />
         {wishes.linhas.length === 0 ? (
           <Panel><Txt t="small" color="textSecondary">Guarde uma compra simulada para ver quando ela cabe.</Txt></Panel>
         ) : wishes.linhas.map(({ desejo, quando, soUsandoMargem, menor }, i) => (
@@ -244,14 +276,22 @@ function Facts({ sim, card }: { sim: PurchaseSimulation; card: string | null }) 
   )
 }
 
-/** Um motivo do conselho, com o tom: de pé, pede atenção ou não fecha. */
-function Reason({ tone, text }: { tone: ReasonTone; text: string }) {
+const TOPIC: Record<AdviceReason['topic'], string> = { fluxo: 'Contas e margem', dia_a_dia: 'Dia a dia', metas: 'Metas', categoria: 'Limite da categoria' }
+
+/** Um motivo do conselho, com o tom (de pé, pede atenção ou não fecha) e a regra no ⓘ. */
+function Reason({ tone, text, rule, topic }: { tone: ReasonTone; text: string; rule: string; topic: AdviceReason['topic'] }) {
   const c = useColors()
   const look = { ok: { icon: icons.check, color: c.income }, warn: { icon: icons.warning, color: c.warning }, bad: { icon: icons.warning, color: c.error } }[tone]
   return (
     <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
       <View style={{ paddingTop: 2 }}><Icon name={look.icon} size={14} color={look.color} /></View>
-      <Txt t="small" financial color={tone === 'ok' ? 'textSecondary' : tone === 'warn' ? 'warning' : 'error'} style={{ flex: 1 }}>{text}</Txt>
+      <View style={{ flex: 1, gap: 1 }}>
+        <View style={styles.row}>
+          <Txt t="smallStrong" color={tone === 'ok' ? 'textSecondary' : tone === 'warn' ? 'warning' : 'error'}>{TOPIC[topic]}</Txt>
+          <InfoButton title={TOPIC[topic]} text={rule} size={13} />
+        </View>
+        <Txt t="small" financial color={tone === 'ok' ? 'textSecondary' : 'textPrimary'}>{text}</Txt>
+      </View>
     </View>
   )
 }
@@ -276,6 +316,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 
 const styles = StyleSheet.create({
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 })

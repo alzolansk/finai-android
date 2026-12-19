@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { addCardPurchase, initialSetup, saveCard } from '@data/commands'
 import { newId, type Draft } from '@data/draft'
 import { decodeBackup } from '@domain/backup'
-import { monthLows, project } from '@domain/cashflow'
+import { freeToSpend, monthLows, project } from '@domain/cashflow'
 import { addDays } from '@domain/civil'
 import { calendarMonths, periodSummaries, salaryCycles } from '@domain/cycles'
 import { flowCalendar, flowProjection, incomeCommitment, purchaseAdvice, simulatePurchase, wishlistPlan, type Desejo } from '@domain/plan'
@@ -118,6 +118,28 @@ describe('Planejar com os backups do Android', () => {
         if (day.balanceCents != null) expect(day.balanceCents).toBe(x.closingCents)
         if (x.period.status !== 'passado') expect(x.availableCents).toBeGreaterThanOrEqual(0)
       })
+    }
+  })
+
+  it.each(goldens.map((g) => [g.name, g]))('%s: o livre do ciclo de hoje é o do Início e as metas somam o valor mensal', (_n, g) => {
+    const { snapshot: s } = decodeBackup(g.backup, 'g.json', 0)
+    const cycles = salaryCycles(s, g.today, 2, 5)
+    if (!cycles.length) return
+    const sums = periodSummaries(s, g.today, cycles)
+    const cur = sums.find((x) => x.period.status === 'atual')!
+    const free = freeToSpend(...engine(s), g.today, s.meta.margemCentavos)
+    if (free && !free.shortfall && cur.period.to === free.windowEnd) expect(Math.max(0, cur.freeCents!)).toBe(free.freeCents)
+    // Em cada mês do meio da lista (todos os recebimentos dele estão na lista), a soma das partes é o valor mensal.
+    const refs = [...new Set(sums.map((x) => x.period.income?.ref).filter((m): m is string => !!m))].sort()
+    for (const m of refs.slice(1, -1)) {
+      const inMonth = sums.filter((x) => x.period.income?.ref === m && x.period.status !== 'passado')
+      if (!inMonth.length) continue
+      const byGoal = new Map<number, { ask: number; monthly: number }>()
+      for (const x of inMonth) for (const share of x.goals) {
+        const cur = byGoal.get(share.id) ?? { ask: 0, monthly: share.monthlyCents }
+        byGoal.set(share.id, { ask: cur.ask + share.askCents, monthly: share.monthlyCents })
+      }
+      for (const { ask, monthly } of byGoal.values()) if (ask > 0) expect(ask).toBe(monthly)
     }
   })
 })

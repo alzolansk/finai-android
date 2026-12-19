@@ -11,12 +11,14 @@ import { StyleSheet, View } from 'react-native'
 
 import type { FreeToSpend } from '@domain/cashflow'
 import { dayMonthLong, dm } from '@domain/civil'
+import { periodSummaries, salaryCycles } from '@domain/cycles'
 import { periodFlow, type HomeBalances, type HomePeriod } from '@domain/home'
 import { brl, brlSpoken, count } from '@domain/money'
 
 import { Badge, Divider, EmptyState, HeroAmount, Icon, IconButton, icons, MoneyRow, Panel, ProgressTrack, SectionHeader, TextAction, Txt } from '@/components/base'
 import { TabScreen } from '@/components/chrome'
 import { ConfirmBadge, FlowPanel, InboxCard, WeekRow } from '@/components/home'
+import { InfoButton } from '@/components/info'
 import { MotionPressable } from '@/components/motion'
 import { longToday } from '@/format'
 import { useFinance } from '@/state/finance'
@@ -46,6 +48,11 @@ export default function Inicio() {
   const principal = f.balances.principal
   const nome = useDevice((d) => d.nome)
   const upcoming = [...home.overdue, ...home.week]
+  // O que as metas ainda pedem no ciclo de hoje: liga o livre daqui ao "livre depois das metas" do Planejar.
+  const goalsNow = useMemo(() => {
+    const now = salaryCycles(f.snapshot, f.today, 0, 0).filter((p) => p.status === 'atual')
+    return now.length ? periodSummaries(f.snapshot, f.today, now)[0].goalsPendingCents : 0
+  }, [f.snapshot, f.today])
   return (
     <TabScreen title={greeting(nome)} date={longToday(f.today)} actions={
       <View style={styles.actions}>
@@ -55,7 +62,7 @@ export default function Inicio() {
         <IconButton label="Abrir perfil" icon={icons.profile} onPress={() => router.push('/perfil')} />
       </View>
     }>
-      {f.free && home.balances ? <FreeCard free={f.free} b={home.balances} />
+      {f.free && home.balances ? <FreeCard free={f.free} b={home.balances} goalsCents={goalsNow} />
         : <EmptyState text="Livre até o salário" detail="Cadastre uma renda recorrente para calcular o livre." action="Cadastrar renda" onAction={() => router.push('/renda')} />}
 
       <View>
@@ -144,7 +151,7 @@ export default function Inicio() {
   )
 }
 
-function FreeCard({ free, b }: { free: FreeToSpend; b: HomeBalances }) {
+function FreeCard({ free, b, goalsCents }: { free: FreeToSpend; b: HomeBalances; goalsCents: number }) {
   const [details, setDetails] = useState(false)
   const { colors, valuesHidden } = useTheme()
   const shortfall = free.shortfall
@@ -162,7 +169,14 @@ function FreeCard({ free, b }: { free: FreeToSpend; b: HomeBalances }) {
       <MotionPressable accessibilityRole="button" aria-expanded={details}
         accessibilityLabel={`${heading}. ${valuesHidden ? 'Valor oculto' : brlSpoken(amount)}. ${details ? 'Esconder' : 'Ver'} a conta do livre`}
         onPress={() => setDetails(!details)} style={{ gap: 2 }}>
-        <Txt t="support" color={shortfall ? 'error' : 'textSecondary'}>{heading}</Txt>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Txt t="support" color={shortfall ? 'error' : 'textSecondary'}>{heading}</Txt>
+          <InfoButton title="Livre até a renda" text={[
+            'O menor saldo previsto até a véspera da próxima renda, menos a margem de segurança. Fonte: Agenda, só o que está lançado ou previsto.',
+            'Não desconta as metas: em Planejar, o “livre depois das metas” tira também o que elas ainda pedem neste ciclo.',
+            b.estimate ? `A estimativa do dia a dia (cerca de ${brl(b.estimate.monthlyCents)} por mês) não entra aqui: só no “Posso comprar?”.` : 'A estimativa do dia a dia não entra aqui: só no “Posso comprar?”.',
+          ]} />
+        </View>
         <HeroAmount cents={amount} color={shortfall ? 'error' : 'textPrimary'} />
         <Txt t="small" color="textSecondary" financial={!shortfall}>
           {shortfall ? 'O saldo previsto fica negativo antes da próxima renda.' : `≈ ${brl(free.perDayCents)} por dia · ${count(free.days, 'dia', 'dias')}`}
@@ -181,14 +195,9 @@ function FreeCard({ free, b }: { free: FreeToSpend; b: HomeBalances }) {
           <BalanceLine label={`Menor saldo · ${dm(free.lowest.date)}`} cents={free.lowest.cents} />
           <BalanceLine label="Margem de segurança" cents={-free.marginCents} />
           <BalanceLine label="Livre" cents={free.freeCents} strong />
+          {goalsCents > 0 ? <BalanceLine label="Metas a separar no ciclo" cents={-goalsCents} /> : null}
+          {goalsCents > 0 ? <BalanceLine label="Livre depois das metas" cents={Math.max(0, free.freeCents - goalsCents)} /> : null}
           <BalanceLine label={`Depois da renda · ${dm(b.afterIncome.date)}`} cents={b.afterIncome.cents} />
-          <Txt t="small" color="textMuted">Fonte: Agenda. Só o que está lançado ou previsto.</Txt>
-          {b.estimate ? (
-            <Txt t="small" color="textSecondary" financial>
-              Estimativa do dia a dia (fora da Agenda): cerca de {brl(b.estimate.monthlyCents)} por mês. Com ela, o menor saldo
-              ficaria em {brl(b.estimate.lowestCents)} em {dm(b.estimate.lowestDate)}. O livre não muda por isso.
-            </Txt>
-          ) : null}
         </View>
       ) : null}
       <Divider />
