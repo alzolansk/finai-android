@@ -296,27 +296,48 @@ testes instrumentados ainda precisam de uma máquina em que o Gradle baixe as de
 
 ## 11. Perguntas em aberto
 
-- **Planejamento por ciclo salarial e conselho do "Posso comprar?" (iOS e motor compartilhado),
-  decisões tomadas em 19/12/2026 na implementação (aguardando confirmação do usuário):**
-  - **Fronteira do ciclo:** cada recebimento da renda principal (as séries de `incomeFamily`, as duas
-    partes de um salário dividido, as entradas únicas marcadas como renda). Receita que não é renda
-    principal (13º, reembolso, aluguel recebido) não abre ciclo. Antes da primeira renda, o ciclo de
-    hoje vai até a véspera dela; depois da última renda lançada, os ciclos seguintes são estimados.
-  - **"Disponível de verdade"** (Planejar) = menor saldo previsto do período − margem − o que as metas
-    pedem e ainda não foi lançado. O **livre do Início continua sem descontar metas** (regra
-    "recomendação não desconta do livre"); são dois números com nomes diferentes. Em período futuro, o
-    disponível fica limitado ao que o próprio período acrescenta (a sobra de antes conta no de hoje).
-  - **O que a meta pede por período:** o pedido mensal (`goalAsks`) proporcional aos dias do período,
-    menos os aportes lançados nele. Só aparece como "a separar"; não entra no saldo projetado.
-  - **Tolerâncias do conselho:** passar do limite da categoria em até 20% é "Apertado", acima é "Não
-    recomendado"; tirar até 25% do que as metas pedem no período é "Apertado", acima é "Não
-    recomendado". Ficar abaixo da margem pelo fluxo lançado continua "Não recomendado".
-  - **A compra simulada não é absorvida pela estimativa do dia a dia:** a estimativa (média − o já
-    lançado no mês) entra inteira e a compra soma por cima (a pergunta é se cabe além do normal).
-  - **Em aberto:** "Quanto cabe guardar por mês" (Planejar › Metas, `savingsCapacity`) ainda desconta
-    a estimativa do dia a dia, como antes. Pela regra nova ("estimativa só no Posso comprar?") ele
-    deveria sair, mas sem ela o número fica otimista demais para dizer se as metas cabem. O Android
-    não recebeu nada desta entrega (ciclo, conselho): continua com o `PurchaseSimulatorV2`.
+- **Refinamento do planejamento por ciclo (19/12/2026, pedido do usuário depois de validar a
+  primeira versão).** Respondido pelo usuário:
+  - **Comprometido não é separado.** "Provisionado para compromissos" virou **"Comprometido com
+    contas"** (contas, faturas, parcelas e gastos que ainda vão sair: o dinheiro está na conta, só tem
+    destino). **"Separado nas metas"** é o que foi para metas e reservas (saiu do saldo no aporte, não
+    é descontado de novo).
+  - **Nomes:** o Início continua "Livre até dd/mm" (menor saldo até a véspera da renda − margem). O
+    Planejar usa "Livre até dd/mm" para o mesmo número (no ciclo de hoje é igual ao do Início, e a tela
+    diz isso) e **"Livre depois das metas"** para o livre − o que as metas ainda pedem no período
+    (antes "Disponível de verdade").
+  - **Aportes por recebimento**, escolha do usuário em Planejar › Metas: automática, um recebimento
+    ou personalizada. A soma das partes de um mês é o valor mensal; o ciclo que atravessa o mês leva a
+    parte do mês do recebimento que o abre.
+  - **Gráfico do simulador** em duas perspectivas, pelo lançado e realista (dia a dia + metas), as
+    duas com e sem a compra.
+  - **Capacidade de poupança antes dos gastos variáveis** (Planejar › Metas) sem a estimativa do dia a
+    dia (a média aparece ao lado, sem descontar). O conflito de metas passa a usar esse número.
+  - **Sem as tolerâncias de 20% e 25%.**
+  - Menos texto fixo: explicações em ⓘ e em áreas que expandem.
+- **Decisões tomadas na implementação do refinamento (aguardando confirmação do usuário):**
+  - **Automática = proporcional ao valor de cada recebimento** (adiantamento de 40% leva 40% dos
+    aportes), não partes iguais. Sem valor conhecido (data estimada), partes iguais.
+  - **Valor mensal fixo no mês:** calculado com o que faltava no começo do mês (ou do ciclo de hoje,
+    quando ele começou no mês anterior); lançar um aporte não muda o pedido, só o que falta.
+  - **Aporte parcial:** o que faltou num ciclo encerrado passa para o próximo ciclo do mesmo mês; o que
+    foi guardado a mais abate do próximo. O que faltar no último ciclo do mês não é carregado: entra
+    no valor do mês seguinte, que é recalculado pelo que falta.
+  - **"Um recebimento" e "Personalizada" contam pela ordem no mês** (1º, 2º), não pela data: se o dia
+    do salário muda, a regra segue. Mês com menos recebimentos: a parte que sobra vai para o último.
+    Mês sem recebimento: a parte do mês fica com o ciclo que contém o último dia dele.
+  - **Critérios do veredito, pela ordem das prioridades:** faltar para o lançado ou usar a margem =
+    Não recomendado; com o dia a dia, faltar = Não recomendado e encostar na margem = Apertado; tirar
+    das metas = Não recomendado por padrão ("Não recomendar") ou Apertado ("Só avisar", escolha em
+    Planejar › Metas), dizendo de qual meta sai (a de prioridade mais baixa primeiro); passar do
+    limite da categoria = Apertado se o excesso cabe na sobra dos outros limites do mês, senão Não
+    recomendado. O "perto da margem" do fluxo lançado (R$ 300 do Android) saiu do conselho; continua só
+    no `simulatePurchase` (paridade).
+  - **A compra simulada não é absorvida pela estimativa do dia a dia** (soma por cima), como antes.
+  - **Em aberto (pede decisão):** dinheiro separado numa reserva não paga conta. Quem guarda para o
+    IPVA numa reserva e paga o IPVA da Agenda vê o valor sair da conta e a reserva continuar cheia.
+    Falta um "Pagar com o que separei" (resgate da reserva). O Android não recebeu nada do
+    planejamento por ciclo.
 
 - **FinAI v2, respondidas em 08/11/2026** (plano em `planning-v2.md`):
   - Reorganizar a navegação inteira; app só para uso pessoal; dados continuam no aparelho.

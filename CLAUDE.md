@@ -217,6 +217,14 @@ Apple ID grátis. Sem EAS.
   (`purchaseAdvice`: fluxo lançado, dia a dia, metas e limite da categoria), o mesmo no
   Intelligence. Decisões em `planning.md` §11. **Não validado:** no iPhone; web e Android sem as
   telas novas.
+- **Refinamento do planejamento (19/12):** "Comprometido com contas" (ainda na conta) separado de
+  "Separado nas metas"; no Planejar, "Livre até dd/mm" (o do Início, no ciclo de hoje) e "Livre depois
+  das metas". Aportes divididos pelos recebimentos do mês (automática pelo valor, um recebimento ou
+  personalizada; `web/src/domain/split.ts`, `Meta.planejamento`, backup em `web.planejamento`), com o
+  aporte parcial passando para o próximo ciclo do mês. Simulador sem os 20%/25%: critérios pela ordem
+  das prioridades e "metas na compra" escolhido pelo usuário; gráfico pelo lançado e realista.
+  "Capacidade de poupança antes dos gastos variáveis" sem estimativa. Explicações em ⓘ
+  (`ios/src/components/info.tsx`). Decisões em `planning.md` §11. **Não validado:** no iPhone.
 
 ## Regras que continuam valendo
 
@@ -226,10 +234,12 @@ Decisões do usuário e do projeto. Não reabra sem pedir.
 - **Saldo contínuo:** não zera no salário nem na virada do mês (`domain/balance/`). O "livre" é o
   menor saldo previsto até a véspera da próxima renda, menos a margem de segurança (padrão R$ 300).
 - **Recomendação não desconta do livre.** Aporte e pagamento só mudam o saldo quando registrados.
-  O "disponível de verdade" do Planejar é outro número: tira o que as metas ainda pedem no período.
+  O "livre depois das metas" do Planejar é outro número: tira o que as metas ainda pedem no período.
+  Conta prevista é "comprometido", não "separado".
 - **Número com a fonte "Agenda" é o saldo sem estimativa.** A estimativa do dia a dia aparece
-  sempre à parte, com a fonte dela. Projeções, ciclos, calendário e disponível nunca a descontam;
-  só o veredito do "Posso comprar?" do iOS/web a usa (junto com metas e limite da categoria).
+  sempre à parte, com a fonte dela. Projeções, ciclos, calendário, livre, capacidade de poupança e
+  conflito de metas nunca a descontam; só o "Posso comprar?" do iOS/web a usa (veredito e projeção
+  realista, junto com metas e limite da categoria).
 - **Avisos dispensados não voltam** (só se piorarem). Agenda sem caixinha: selo "Pago".
 - **O formulário do "+" continua inteiro.** Jeitos novos de lançar entram ao lado.
 - **Tema:** escolha só em Configurações; nenhum botão de tema em outro lugar.

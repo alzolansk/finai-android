@@ -7,6 +7,45 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**Refinamento do planejamento por ciclo e do "Posso comprar?" (19/12/2026).** Pedido do usuário
+depois de validar a entrega anterior: diferenciar comprometido de provisionado, nomes do livre sem
+contradição, aportes por recebimento à escolha, gráfico do simulador em duas perspectivas, critérios
+sem tolerâncias arbitrárias, capacidade de poupança sem estimativa e menos texto fixo.
+- **Saldos (`cycles.ts`):** `provisionedCents` virou `committedCents` ("Comprometido com contas": o
+  dinheiro continua na conta). Novo `freeCents` (menor saldo − margem; no ciclo de hoje é o
+  `freeToSpend` do Início, conferido nos seis backups do Android). `availableCents` agora é o "livre
+  depois das metas". "Separado nas metas" é a soma do guardado das metas abertas (fora do saldo).
+- **Aportes por recebimento (`split.ts`, `goalPlans`, `splitRanges`, `goalShares`):** o valor mensal
+  de cada meta fica fixo no mês (`goalPlans`, com o que faltava no começo do mês ou do ciclo de hoje)
+  e se divide entre os recebimentos do mês pela regra de `Meta.planejamento` (automática pelo valor,
+  um recebimento pela ordem, ou percentuais). `allocate` garante a soma ao centavo. Aporte parcial: o
+  que falta num ciclo encerrado vai para o próximo do mesmo mês, o que sobra abate. Saiu o rateio por
+  dias. Mês sem recebimento fica com o intervalo que contém o último dia dele. `goalSplitPreview`
+  mostra a divisão num mês típico. Backup: `web.planejamento`, só quando foi mudado (os golden não
+  mudam); `readPlanning` cai no padrão com valor estragado.
+- **Conselho (`purchaseAdvice`):** saíram `CATEGORY_OVER_TOLERANCE` e `GOAL_CUT_TOLERANCE` e o "perto
+  da margem" do fluxo. Critérios pela ordem das prioridades (detalhe em `planning.md` §11); cada
+  motivo tem `rule`. `goalCut` diz de qual meta sai (prioridade mais baixa primeiro);
+  `category.otherRoomCents` é a sobra dos outros limites. `perspectives.lancado` (= `sim.months`) e
+  `perspectives.realista` (dia a dia + metas), sem e com a compra.
+- **Capacidade de poupança (`savingsCapacity`):** sem `- max(0, média − conhecido)`; o gasto lançado
+  continua contando. `goalsStatus.dailyCents` leva a média para a tela.
+- **iOS:** `components/info.tsx` (`InfoButton` com cartão por cima, `InfoLabel`, `Expandable`).
+  Planejar › Fluxo: "Livre depois das metas" como número principal, a linha "Livre até dd/mm (igual ao
+  Início)", "Ver a conta" com as duas contas, "Separado nas metas"; resumo do período com ⓘ no lugar
+  das notas e "Metas: faltam R$ X" que abre a parte de cada meta. Planejar › Metas: "Capacidade de
+  poupança antes dos gastos variáveis" e o painel "Aportes por recebimento" (`goal-split.tsx`), com a
+  escolha "Compra que tira das metas". Início: ⓘ no livre, e na conta "Metas a separar no ciclo" e
+  "Livre depois das metas". Simulador: motivos com o tópico e a regra no ⓘ, "Como o veredito é
+  decidido", "Pelo lançado | Realista" no gráfico, mês a mês recolhido, "A compra" com os fatos.
+- **Validado:** 294 testes web (12 novos: salário dividido nas três regras, ciclo que atravessa o
+  mês, aporte parcial e a mais, ciclo encerrado sem aporte, mudança de data, mês-calendário, backup,
+  `allocate`, capacidade sem estimativa, critérios e as duas perspectivas), 148 iOS (6 novos com os
+  backups do Android: livre do ciclo = livre do Início, meses do meio somando o valor mensal), `tsc`
+  e lint, e no navegador a 390 px (claro e escuro): Início, Fluxo com a conta aberta, o ⓘ, Metas com
+  salário dividido em automática e personalizada, simulador nas duas perspectivas, console sem erro.
+  **Não validado:** no iPhone; web (`web/src/ui`) e Android sem as telas.
+
 **Planejar por ciclo salarial, conceitos de saldo e conselho do "Posso comprar?" (19/12/2026).**
 Pedido do usuário: ver o planejamento por mês e por ciclo salarial (o salário de 30/12 paga até 14/01,
 e a conta de 12/01 é desse ciclo), o consolidado antes do calendário, saldo atual, projetado,
