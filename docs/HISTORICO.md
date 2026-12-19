@@ -7,6 +7,25 @@ ou não validado em cada entrega. Algumas seções citam arquivos que já mudara
 
 ## Entregas
 
+**Início com o livre depois das metas, gráfico com escala e aportes legíveis (19/12/2026).** Pedido
+do usuário depois do refinamento: o Início mostrava R$ 5.093,30 quando só R$ 4.612,05 ficavam livres
+depois das metas; a projeção realista não tinha escala nem valores; o painel de aportes cortava os
+textos.
+- **Início (`(tabs)/index.tsx`):** valor principal = livre − o que as metas pedem no ciclo de hoje
+  (`periodSummaries` do ciclo atual, o mesmo número do Planejar); por dia sobre esse valor; linha
+  "Antes das metas R$ X · metas R$ Y"; barra com o trecho das metas; a conta aberta tem "Livre antes
+  das metas", "Metas a separar no ciclo" e "Livre depois das metas". Sem meta no ciclo, segue "Livre
+  até". O motor não mudou: `freeToSpend` continua sem metas (widget, Siri, notificações).
+- **Gráfico (`MonthLowsChart` em `components/plan.tsx`):** escala em reais à esquerda com marcas
+  redondas (`chart-scale.ts`, testado), linhas de grade, toque em cada mês (colunas transparentes por
+  cima do SVG, que funcionam no iPhone e no navegador) com o quadro "menor saldo, sem e com a compra,
+  quanto a compra tira, abaixo da margem"; leitor de tela lê o mesmo por mês.
+- **Aportes (`goal-split.tsx`):** cada recebimento num bloco (ordem e data por extenso, nome, "Recebe
+  R$ X", aporte à direita), o passo do percentual numa linha própria, "Um recebimento" com o dia.
+- **Validado:** `tsc`, lint, 150 testes iOS e 294 web, e no navegador a 390 px (claro e escuro):
+  Início com a conta aberta, gráfico realista com janeiro tocado, aportes com salário dividido nas três
+  regras. **Não validado:** no iPhone (o toque no gráfico em especial).
+
 **Refinamento do planejamento por ciclo e do "Posso comprar?" (19/12/2026).** Pedido do usuário
 depois de validar a entrega anterior: diferenciar comprometido de provisionado, nomes do livre sem
 contradição, aportes por recebimento à escolha, gráfico do simulador em duas perspectivas, critérios

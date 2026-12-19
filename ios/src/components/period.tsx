@@ -87,18 +87,19 @@ export function MoneyToday({ sum, accountCents, savedCents, homeFreeCents }: { s
   const low = sum.lowest
   const free = sum.freeCents ?? 0
   const afterGoals = free - sum.goalsPendingCents
-  const sameAsHome = homeFreeCents != null && homeFreeCents === Math.max(0, free)
+  // O Início mostra o mesmo livre depois das metas no ciclo de hoje.
+  const sameAsHome = sum.period.kind === 'ciclo' && homeFreeCents != null && homeFreeCents === Math.max(0, free)
   return (
     <Panel style={{ gap: 10 }}>
       <View style={{ gap: 2 }}>
         <InfoLabel label={`Livre depois das metas · até ${end}`} t="support" title="Livre depois das metas" text={[
           `O livre até ${end} (menor saldo previsto menos a margem de segurança) menos o que as metas ainda pedem neste período.`,
-          sum.period.kind === 'ciclo' ? 'No ciclo de hoje, o livre é o mesmo número do Início.' : 'No mês, o livre vai até o último dia do mês; no Início, até a véspera da próxima renda.',
+          sameAsHome ? 'É o mesmo número do Início.' : sum.period.kind === 'ciclo' ? 'No ciclo de hoje, é o mesmo cálculo do Início.' : 'No mês, o livre vai até o último dia do mês; no Início, até a véspera da próxima renda.',
           'Sem a estimativa do dia a dia: ela só entra no “Posso comprar?”.',
         ]} />
         <Txt t="display" financial color={sum.availableCents ? 'textPrimary' : 'warning'}>{brl(sum.availableCents ?? 0)}</Txt>
         <Txt t="small" color="textSecondary" financial>
-          {free < 0 ? `Falta prevista de ${brl(-free)} ${low ? `em ${dm(low.date)}` : ''}` : `Livre até ${end}${sameAsHome ? ' (igual ao Início)' : ''}: ${brl(free)}`}
+          {free < 0 ? `Falta prevista de ${brl(-free)} ${low ? `em ${dm(low.date)}` : ''}` : `Antes das metas: ${brl(free)}`}
           {sum.goalsPendingCents ? ` · metas a separar ${brl(sum.goalsPendingCents)}` : ''}
         </Txt>
       </View>

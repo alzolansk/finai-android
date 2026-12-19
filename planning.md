@@ -315,6 +315,12 @@ testes instrumentados ainda precisam de uma máquina em que o Gradle baixe as de
     dia (a média aparece ao lado, sem descontar). O conflito de metas passa a usar esse número.
   - **Sem as tolerâncias de 20% e 25%.**
   - Menos texto fixo: explicações em ⓘ e em áreas que expandem.
+- **Segundo refinamento (19/12/2026), respondido pelo usuário:** o Início destaca o **livre depois
+  das metas** como valor principal ("mostrar o livre inteiro pode incentivar gastos indevidos"); o
+  livre antes das metas fica logo abaixo. O gráfico do simulador ganhou escala vertical e valores ao
+  tocar no mês. "Aportes por recebimento" mostra data, nome e valor de cada salário sem cortar texto.
+  **Em aberto:** widget, Siri, notificações e o Intelligence continuam falando do livre antes das
+  metas; trocar para o livre depois das metas pede a decisão do usuário.
 - **Decisões tomadas na implementação do refinamento (aguardando confirmação do usuário):**
   - **Automática = proporcional ao valor de cada recebimento** (adiantamento de 40% leva 40% dos
     aportes), não partes iguais. Sem valor conhecido (data estimada), partes iguais.

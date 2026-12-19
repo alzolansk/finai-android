@@ -1,6 +1,6 @@
 /**
- * Início (Fase 5, redesenho de 19/12): o livre abre a tela, com "Em conta" e a conta completa a um
- * toque; logo abaixo, o que vence nos próximos 7 dias (os atrasados primeiro). Depois o "Para você
+ * Início (Fase 5, redesenho de 19/12): o livre depois das metas abre a tela (o livre antes delas
+ * logo abaixo), com "Em conta" e a conta completa a um toque; logo abaixo, o que vence nos próximos 7 dias (os atrasados primeiro). Depois o "Para você
  * saber" enxuto, cartões, objetivos em uma linha cada e, por último, entradas e saídas do período
  * com uma frase no lugar de três totais. Tudo do motor compartilhado; nada grava sem o toque no
  * botão que diz o que vai acontecer.
@@ -155,12 +155,18 @@ function FreeCard({ free, b, goalsCents }: { free: FreeToSpend; b: HomeBalances;
   const [details, setDetails] = useState(false)
   const { colors, valuesHidden } = useTheme()
   const shortfall = free.shortfall
-  const amount = shortfall?.cents ?? free.freeCents
+  // O valor principal já tira o que as metas pedem no ciclo: mostrar o livre inteiro convida a gastar
+  // o dinheiro delas. O livre antes das metas fica logo abaixo.
+  const goals = Math.min(goalsCents, free.freeCents)
+  const afterGoals = free.freeCents - goals
+  const amount = shortfall?.cents ?? afterGoals
   // O livre vai até a véspera da renda (regra), não até o dia do salário.
-  const heading = shortfall ? `Falta prevista em ${dm(shortfall.date)}` : `Livre até ${dayMonthLong(free.windowEnd)}`
+  const until = dayMonthLong(free.windowEnd)
+  const heading = shortfall ? `Falta prevista em ${dm(shortfall.date)}` : goalsCents > 0 ? `Livre depois das metas até ${until}` : `Livre até ${until}`
   const lowest = Math.max(0, free.lowest.cents)
   const parts = [
-    { label: 'Livre', cents: free.freeCents, color: colors.iris },
+    { label: 'Livre', cents: afterGoals, color: colors.iris },
+    { label: 'Metas', cents: goals, color: colors.income },
     { label: 'Margem', cents: Math.min(free.marginCents, lowest), color: colors.warning },
     { label: 'Contas até a renda', cents: Math.max(0, free.accountCents - free.lowest.cents), color: colors.borderSubtle },
   ]
@@ -171,16 +177,23 @@ function FreeCard({ free, b, goalsCents }: { free: FreeToSpend; b: HomeBalances;
         onPress={() => setDetails(!details)} style={{ gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <Txt t="support" color={shortfall ? 'error' : 'textSecondary'}>{heading}</Txt>
-          <InfoButton title="Livre até a renda" text={[
-            'O menor saldo previsto até a véspera da próxima renda, menos a margem de segurança. Fonte: Agenda, só o que está lançado ou previsto.',
-            'Não desconta as metas: em Planejar, o “livre depois das metas” tira também o que elas ainda pedem neste ciclo.',
+          <InfoButton title={goalsCents > 0 ? 'Livre depois das metas' : 'Livre até a renda'} text={[
+            'O livre é o menor saldo previsto até a véspera da próxima renda, menos a margem de segurança. Fonte: Agenda, só o que está lançado ou previsto.',
+            goalsCents > 0
+              ? 'O valor grande tira também o que as metas ainda pedem neste ciclo (a divisão está em Planejar › Metas). O livre antes das metas aparece logo abaixo.'
+              : 'Nenhuma meta pede aporte neste ciclo.',
             b.estimate ? `A estimativa do dia a dia (cerca de ${brl(b.estimate.monthlyCents)} por mês) não entra aqui: só no “Posso comprar?”.` : 'A estimativa do dia a dia não entra aqui: só no “Posso comprar?”.',
           ]} />
         </View>
-        <HeroAmount cents={amount} color={shortfall ? 'error' : 'textPrimary'} />
+        <HeroAmount cents={amount} color={shortfall ? 'error' : afterGoals > 0 ? 'textPrimary' : 'warning'} />
         <Txt t="small" color="textSecondary" financial={!shortfall}>
-          {shortfall ? 'O saldo previsto fica negativo antes da próxima renda.' : `≈ ${brl(free.perDayCents)} por dia · ${count(free.days, 'dia', 'dias')}`}
+          {shortfall ? 'O saldo previsto fica negativo antes da próxima renda.'
+            : afterGoals > 0 ? `≈ ${brl(Math.trunc(afterGoals / free.days))} por dia · ${count(free.days, 'dia', 'dias')}`
+              : 'As metas do ciclo pedem todo o livre.'}
         </Txt>
+        {!shortfall && goalsCents > 0 ? (
+          <Txt t="small" color="textMuted" financial>Antes das metas {brl(free.freeCents)} · metas {brl(goalsCents)}</Txt>
+        ) : null}
       </MotionPressable>
       {!shortfall && !valuesHidden ? (
         <View accessible={false} style={[styles.track, { backgroundColor: colors.surfaceMuted }]}>
@@ -194,9 +207,9 @@ function FreeCard({ free, b, goalsCents }: { free: FreeToSpend; b: HomeBalances;
           <BalanceLine label={`Contas até ${dm(free.windowEnd)}`} cents={-b.billsCents} />
           <BalanceLine label={`Menor saldo · ${dm(free.lowest.date)}`} cents={free.lowest.cents} />
           <BalanceLine label="Margem de segurança" cents={-free.marginCents} />
-          <BalanceLine label="Livre" cents={free.freeCents} strong />
+          <BalanceLine label={goalsCents > 0 ? 'Livre antes das metas' : 'Livre'} cents={free.freeCents} strong={goalsCents === 0} />
           {goalsCents > 0 ? <BalanceLine label="Metas a separar no ciclo" cents={-goalsCents} /> : null}
-          {goalsCents > 0 ? <BalanceLine label="Livre depois das metas" cents={Math.max(0, free.freeCents - goalsCents)} /> : null}
+          {goalsCents > 0 ? <BalanceLine label="Livre depois das metas" cents={Math.max(0, free.freeCents - goalsCents)} strong /> : null}
           <BalanceLine label={`Depois da renda · ${dm(b.afterIncome.date)}`} cents={b.afterIncome.cents} />
         </View>
       ) : null}

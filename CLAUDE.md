@@ -225,6 +225,10 @@ Apple ID grátis. Sem EAS.
   das prioridades e "metas na compra" escolhido pelo usuário; gráfico pelo lançado e realista.
   "Capacidade de poupança antes dos gastos variáveis" sem estimativa. Explicações em ⓘ
   (`ios/src/components/info.tsx`). Decisões em `planning.md` §11. **Não validado:** no iPhone.
+  Depois (19/12): o Início mostra o **livre depois das metas** como valor principal (o livre antes
+  delas logo abaixo); o gráfico do simulador tem escala em reais e mostra os valores do mês tocado
+  (`components/chart-scale.ts`); "Aportes por recebimento" em blocos com data, nome e valor de cada
+  salário. Widget, Siri e notificações seguem com o livre antes das metas.
 
 ## Regras que continuam valendo
 
@@ -234,7 +238,8 @@ Decisões do usuário e do projeto. Não reabra sem pedir.
 - **Saldo contínuo:** não zera no salário nem na virada do mês (`domain/balance/`). O "livre" é o
   menor saldo previsto até a véspera da próxima renda, menos a margem de segurança (padrão R$ 300).
 - **Recomendação não desconta do livre.** Aporte e pagamento só mudam o saldo quando registrados.
-  O "livre depois das metas" do Planejar é outro número: tira o que as metas ainda pedem no período.
+  O "livre depois das metas" (valor principal do Início e do Planejar) é outro número: tira o que as
+  metas ainda pedem no período; o livre do motor (`freeToSpend`) continua sem descontar metas.
   Conta prevista é "comprometido", não "separado".
 - **Número com a fonte "Agenda" é o saldo sem estimativa.** A estimativa do dia a dia aparece
   sempre à parte, com a fonte dela. Projeções, ciclos, calendário, livre, capacidade de poupança e

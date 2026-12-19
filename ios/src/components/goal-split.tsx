@@ -7,7 +7,7 @@
 import { useMemo } from 'react'
 import { StyleSheet, View } from 'react-native'
 
-import { dm, ymLong } from '@domain/civil'
+import { dayMonthLong, ymLong } from '@domain/civil'
 import { goalSplitPreview } from '@domain/cycles'
 import { brl } from '@domain/money'
 import { planningOf, receiptName } from '@domain/split'
@@ -18,6 +18,8 @@ import { Choices } from '@/components/controls'
 import { InfoLabel } from '@/components/info'
 import { useApp } from '@/state/app'
 import { useToday } from '@/state/finance'
+import { useColors } from '@/theme/theme'
+import { radius } from '@/theme/type'
 
 const MODES: { modo: AporteModo; label: string }[] = [
   { modo: 'automatico', label: 'Automática' },
@@ -36,11 +38,13 @@ function startParts(cents: number[]): number[] {
 }
 
 export function GoalSplitPanel() {
+  const c = useColors()
   const snapshot = useApp((s) => s.snapshot)
   const today = useToday()
   const plan = planningOf(snapshot.meta)
   const preview = useMemo(() => goalSplitPreview(snapshot, today, plan), [snapshot, today, plan])
   const receipts = preview?.receipts ?? []
+  const receiptLabels = receipts.map((r, i) => `${receiptName(i)} (dia ${Number(r.date.slice(8, 10))})`)
   const save = (next: Planejamento) => void useApp.getState().updateMeta({ planejamento: next })
   const setMode = (label: string) => {
     const modo = MODES.find((m) => m.label === label)?.modo ?? 'automatico'
@@ -73,29 +77,40 @@ export function GoalSplitPanel() {
       ) : (
         <>
           {plan.aportes.modo === 'unico' && receipts.length > 1 ? (
-            <Choices label="Recebimento dos aportes" options={receipts.map((_, i) => receiptName(i))}
-              selected={receiptName(Math.min(plan.aportes.recebimento, receipts.length - 1))}
-              onChange={(label) => save({ ...plan, aportes: { ...plan.aportes, recebimento: Math.max(0, receipts.findIndex((_, i) => receiptName(i) === label)) } })} />
+            <Choices label="Recebimento dos aportes" options={receiptLabels}
+              selected={receiptLabels[Math.min(plan.aportes.recebimento, receipts.length - 1)]}
+              onChange={(label) => save({ ...plan, aportes: { ...plan.aportes, recebimento: Math.max(0, receiptLabels.indexOf(label)) } })} />
           ) : null}
-          <View style={{ gap: 6 }}>
+          <View style={{ gap: 8 }}>
+            <Txt t="small" color="textSecondary">Recebimentos de {ymLong(preview.month).toLowerCase()}</Txt>
             {receipts.map((r, i) => {
-              const editable = plan.aportes.modo === 'personalizado' && receipts.length > 1 && i < receipts.length - 1
+              const custom = plan.aportes.modo === 'personalizado' && receipts.length > 1
+              const editable = custom && i < receipts.length - 1
               return (
-                <View key={r.date} style={styles.between}>
-                  <View style={{ flex: 1, gap: 1 }}>
-                    <Txt t="support" numberOfLines={1}>{receiptName(i)} · {dm(r.date)}</Txt>
-                    <Txt t="small" color="textMuted" financial numberOfLines={1}>{r.descricao}: {brl(r.cents)}</Txt>
-                  </View>
-                  {editable ? (
-                    <View style={styles.stepper}>
-                      <IconButton label={`Menos ${STEP}% no ${receiptName(i)}`} icon={icons.down} onPress={() => nudge(i, -STEP)} />
-                      <Txt t="smallStrong" style={{ minWidth: 40, textAlign: 'center' }}>{parts[i]}%</Txt>
-                      <IconButton label={`Mais ${STEP}% no ${receiptName(i)}`} icon={icons.up} onPress={() => nudge(i, STEP)} />
+                <View key={r.date} style={[styles.receipt, { backgroundColor: c.surfaceMuted }]}>
+                  <View style={styles.between}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Txt t="smallStrong" color="textSecondary">{receiptName(i)} · {dayMonthLong(r.date)}</Txt>
+                      <Txt t="support">{r.descricao}</Txt>
+                      <Txt t="small" color="textSecondary" financial>Recebe {brl(r.cents)}</Txt>
                     </View>
-                  ) : plan.aportes.modo === 'personalizado' && receipts.length > 1 ? (
-                    <Txt t="smallStrong" color="textSecondary" style={{ minWidth: 40, textAlign: 'center' }}>{parts[i]}%</Txt>
+                    <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                      <Txt t="label" color="textMuted">APORTE</Txt>
+                      <Txt t="bodyStrong" financial color={preview.shares[i] ? 'iris' : 'textMuted'}>{brl(preview.shares[i] ?? 0)}</Txt>
+                    </View>
+                  </View>
+                  {custom ? (
+                    <View style={styles.between}>
+                      <Txt t="small" color="textSecondary">{editable ? 'Parte do aporte' : 'Parte do aporte (o restante)'}</Txt>
+                      {editable ? (
+                        <View style={styles.stepper}>
+                          <IconButton label={`Menos ${STEP}% no ${receiptName(i)}`} icon={icons.down} onPress={() => nudge(i, -STEP)} />
+                          <Txt t="smallStrong" style={{ minWidth: 44, textAlign: 'center' }}>{parts[i]}%</Txt>
+                          <IconButton label={`Mais ${STEP}% no ${receiptName(i)}`} icon={icons.up} onPress={() => nudge(i, STEP)} />
+                        </View>
+                      ) : <Txt t="smallStrong" style={{ minWidth: 44, textAlign: 'center' }}>{parts[i]}%</Txt>}
+                    </View>
                   ) : null}
-                  <Txt t="bodyStrong" financial style={{ minWidth: 92, textAlign: 'right' }}>{brl(preview.shares[i] ?? 0)}</Txt>
                 </View>
               )
             })}
@@ -119,4 +134,5 @@ export function GoalSplitPanel() {
 const styles = StyleSheet.create({
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  receipt: { borderRadius: radius.md, padding: 10, gap: 8 },
 })

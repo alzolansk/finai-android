@@ -4,7 +4,8 @@
  * de `@domain/plan`; aqui só se desenha.
  */
 import { router } from 'expo-router'
-import { StyleSheet, View, useWindowDimensions } from 'react-native'
+import { useState } from 'react'
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
 import Svg, { Circle, Line, Path } from 'react-native-svg'
 
 import type { Movement } from '@domain/cashflow'
@@ -13,6 +14,7 @@ import { brl } from '@domain/money'
 import { COMMITMENT_WARN, dayHasIn, dayHasOut, percent, type FlowCalendar, type FlowProjection, type IncomeCommitment, type MonthLow } from '@domain/plan'
 import type { AgendaDay } from '@domain/queries'
 
+import { axisLabel, axisTicks } from '@/components/chart-scale'
 import { Badge, Divider, IconButton, icons, MoneyRow, Panel, ProgressTrack, TextAction, Txt } from '@/components/base'
 import { Choices } from '@/components/controls'
 import { payTarget } from '@/components/home'
@@ -227,27 +229,76 @@ export function CommitmentPanel({ c }: { c: IncomeCommitment }) {
 
 // ── os meses do simulador ───────────────────────────────────────────────
 
+/**
+ * Menor saldo de cada mês, sem e com a compra, com a escala em reais à esquerda. Tocar num mês
+ * mostra os dois valores e a diferença (o mesmo texto vai para o leitor de tela).
+ */
 export function MonthLowsChart({ months, marginCents }: { months: MonthLow[]; marginCents: number }) {
   const { colors: c, valuesHidden } = useTheme()
+  const [sel, setSel] = useState<number | null>(null)
   if (valuesHidden || months.length === 0) return null
-  const H = 110
-  const y = scaleY([...months.flatMap((m) => [m.withoutCents, m.withCents]), marginCents], H, 10)
+  const H = 140
+  const PAD = 10
+  const ticks = axisTicks([...months.flatMap((m) => [m.withoutCents, m.withCents]), marginCents])
+  const lo = ticks[0], hi = ticks[ticks.length - 1]
+  const y = (v: number) => PAD + (H - 2 * PAD) * (1 - (v - lo) / Math.max(1, hi - lo))
   const slot = W / months.length
   const x = (i: number) => slot * i + slot / 2
   const line = (pick: (m: MonthLow) => number) => months.map((m, i) => `${i ? 'L' : 'M'} ${x(i)} ${y(pick(m))}`).join(' ')
-  const label = months.map((m) => `${ymLong(m.month)}: sem a compra ${brl(m.withoutCents)}, com a compra ${brl(m.withCents)}`).join('; ')
+  const at = sel != null && sel < months.length ? months[sel] : null
+  const spoken = (m: MonthLow) => `${ymLong(m.month)}: sem a compra ${brl(m.withoutCents)}, com a compra ${brl(m.withCents)}`
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={speakMoney(`Menor saldo de cada mês. ${label}`)} style={{ gap: 4 }}>
-      <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
-        <Line x1={0} y1={y(marginCents)} x2={W} y2={y(marginCents)} stroke={c.warning} strokeDasharray="4 4" />
-        <Path d={line((m) => m.withoutCents)} fill="none" stroke={c.textMuted} strokeWidth={1.6} strokeDasharray="5 4" />
-        <Path d={line((m) => m.withCents)} fill="none" stroke={c.iris} strokeWidth={2.4} />
-        {months.map((m, i) => (
-          <Circle key={m.month} cx={x(i)} cy={y(m.withCents)} r={3.5} fill={m.withCents < marginCents ? c.error : c.iris} />
-        ))}
-      </Svg>
+    <View style={{ gap: 6 }}>
+      <View style={[styles.readout, { backgroundColor: c.surfaceMuted }]} accessibilityLiveRegion="polite">
+        {at ? (
+          <>
+            <Txt t="smallStrong">{ymLong(at.month)} · menor saldo</Txt>
+            <View style={styles.between}>
+              <Txt t="small" color="textSecondary" financial>Sem a compra {brl(at.withoutCents)}</Txt>
+              <Txt t="smallStrong" financial color={at.withCents < marginCents ? 'error' : 'iris'}>Com {brl(at.withCents)}</Txt>
+            </View>
+            <Txt t="small" color="textMuted" financial>
+              {at.withoutCents - at.withCents > 0 ? `A compra tira ${brl(at.withoutCents - at.withCents)} neste mês` : 'A compra não pesa neste mês'}
+              {at.withCents < marginCents ? ` · abaixo da margem de ${brl(marginCents)}` : ''}
+            </Txt>
+          </>
+        ) : <Txt t="small" color="textSecondary">Toque num mês para ver os valores.</Txt>}
+      </View>
       <View style={{ flexDirection: 'row' }}>
-        {months.map((m) => <Txt key={m.month} t="label" color="textMuted" style={{ flex: 1, textAlign: 'center' }}>{MONTHS_ABBR[Number(m.month.slice(5, 7)) - 1].toUpperCase()}</Txt>)}
+        <View style={{ width: 58, height: H }} accessible={false}>
+          {ticks.map((t) => (
+            <Txt key={t} t="label" color="textMuted" numberOfLines={1}
+              style={{ position: 'absolute', right: 6, top: y(t) - 7, fontSize: 10, lineHeight: 14 }}>{axisLabel(t)}</Txt>
+          ))}
+        </View>
+        <View style={{ flex: 1, height: H }}>
+          <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+            {ticks.map((t) => <Line key={t} x1={0} y1={y(t)} x2={W} y2={y(t)} stroke={c.borderHairline} strokeWidth={1} />)}
+            {at ? <Line x1={x(sel!)} y1={PAD / 2} x2={x(sel!)} y2={H - PAD / 2} stroke={c.textMuted} strokeWidth={1} /> : null}
+            <Line x1={0} y1={y(marginCents)} x2={W} y2={y(marginCents)} stroke={c.warning} strokeDasharray="4 4" />
+            <Path d={line((m) => m.withoutCents)} fill="none" stroke={c.textMuted} strokeWidth={1.6} strokeDasharray="5 4" />
+            <Path d={line((m) => m.withCents)} fill="none" stroke={c.iris} strokeWidth={2.4} />
+            {months.map((m, i) => (
+              <Circle key={`s-${m.month}`} cx={x(i)} cy={y(m.withoutCents)} r={i === sel ? 3.5 : 0} fill={c.textMuted} />
+            ))}
+            {months.map((m, i) => (
+              <Circle key={m.month} cx={x(i)} cy={y(m.withCents)} r={i === sel ? 5.5 : 3.5} fill={m.withCents < marginCents ? c.error : c.iris} />
+            ))}
+          </Svg>
+          <View style={StyleSheet.absoluteFill}>
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              {months.map((m, i) => (
+                <Pressable key={m.month} accessibilityRole="button" accessibilityLabel={speakMoney(spoken(m))} accessibilityState={{ selected: i === sel }}
+                  onPress={() => setSel(i === sel ? null : i)} style={{ flex: 1 }} />
+              ))}
+            </View>
+          </View>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', paddingLeft: 58 }}>
+        {months.map((m, i) => (
+          <Txt key={m.month} t="label" color={i === sel ? 'iris' : 'textMuted'} style={{ flex: 1, textAlign: 'center' }}>{MONTHS_ABBR[Number(m.month.slice(5, 7)) - 1].toUpperCase()}</Txt>
+        ))}
       </View>
       <View style={styles.legend}>
         <LegendLine color={c.iris} label="Com a compra" />
@@ -276,5 +327,6 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', gap: 3, height: 5 },
   dot: { width: 5, height: 5, borderRadius: 2.5 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'center' },
+  readout: { borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 8, gap: 2, minHeight: 62, justifyContent: 'center' },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
 })
