@@ -14,7 +14,8 @@ import { goalsStatus, type GoalSeal } from '../domain/goals'
 import { limitsOf } from '../domain/budget'
 import { classify } from '../domain/importer/analyze'
 import { brl, brl0, count } from '../domain/money'
-import { simulatePurchase, type Verdict } from '../domain/plan'
+import { purchaseAdvice, type AdviceLevel, type ReasonTone } from '../domain/plan'
+import { suggestCategory } from '../domain/transactions'
 import {
   accountsOf, byCategory, cardsOf, consumption, fold, invoiceView, matchCategory, movementKind, nextInvoiceDue, overview,
   savingsCapacity, upcoming,
@@ -101,7 +102,8 @@ export type Card =
   }
   | {
     kind: 'compra'
-    verdict: Verdict
+    /** O conselho do "Posso comprar?": fluxo lançado, dia a dia, metas e limite da categoria. */
+    verdict: AdviceLevel
     valorCentavos: number
     parcelas: number
     parcelaCentavos: number
@@ -111,7 +113,8 @@ export type Card =
     meses: { month: YM; withoutCents: number; withCents: number }[]
     firstDue: ISODate | null
     firstViable: ISODate | null
-    estimateNote: string | null
+    /** Os motivos do veredito, do mais grave para o mais leve. */
+    reasons: { tone: ReasonTone; text: string }[]
   }
   | {
     kind: 'metas'
@@ -285,29 +288,32 @@ function findEntries(s: Snapshot, busca: string, today: ISODate): Transacao[] {
   return out.sort((a, b) => (a.data > b.data ? -1 : a.data < b.data ? 1 : b.id - a.id))
 }
 
-/** "Posso comprar X em N parcelas?": a mesma simulação do "Posso comprar?" (`simulatePurchase`). */
+/** "Posso comprar X em N parcelas?": o mesmo conselho do "Posso comprar?" (`purchaseAdvice`). */
 function simulateCard(s: Snapshot, today: ISODate, valor: number, nome: string, parcelas: number, cartaoDito: string): Reply {
   const cards = cardsOf(s)
   const cartao = (cartaoDito && pickName(cartaoDito, cards)) || cards[0] || null
-  const sim = simulatePurchase(s, today, { valorCentavos: valor, data: today, cartao, parcelas: cartao ? parcelas : 1 }, nome)
+  const categoria = suggestCategory(s, nome)?.categoria ?? null
+  const advice = purchaseAdvice(s, today, { valorCentavos: valor, data: today, cartao, parcelas: cartao ? parcelas : 1, categoria }, nome)
+  const sim = advice.sim
   const n = sim.schedule.payments.length
   const first = sim.schedule.payments[0]
   const onde = cartao
     ? `Uma compra de ${brl(valor)} em ${n}x no ${cartao} começa na fatura que vence em ${dmy(first.date)}${sim.schedule.certa ? '' : ' (data estimada: informe o fechamento do cartão na Carteira)'}.`
     : `Sem cartão cadastrado, simulei ${nome.toLowerCase() === 'compra' ? 'a compra' : nome} de ${brl(valor)} à vista, hoje.`
   const escolha = cartao && !cartaoDito && cards.length > 1 ? ` Usei o ${cartao}; no simulador dá para trocar o cartão.` : ''
-  const viavel = sim.verdict === 'Não cabe' && sim.firstViable ? ` A partir de ${dmy(sim.firstViable)} ela cabe mantendo a margem.` : ''
+  const viavel = sim.verdict === 'Não cabe' && sim.firstViable ? ` Pelo que está lançado, a partir de ${dmy(sim.firstViable)} ela cabe mantendo a margem.` : ''
+  const motivos = advice.reasons.filter((r) => r.tone !== 'ok').map((r) => r.text).join(' ')
   const parcelaCentavos = first?.cents ?? valor
   return {
     tool: call('quando_posso_comprar', { valor: brl(valor), parcelas: n, cartao }),
-    nota: `Origem: Agenda, com cada parcela no vencimento da fatura · período: até ${dm(sim.horizonEnd)} · simulação: nada foi registrado.`,
+    nota: `Origem: Agenda, com cada parcela no vencimento da fatura, mais a estimativa do dia a dia, as metas e o limite da categoria · período: até ${dm(sim.horizonEnd)} · simulação: nada foi registrado.`,
     sources: [{ label: 'Abrir no simulador', target: { kind: 'tela', tela: `simular:${valor}:${n}:${cartao ?? ''}` } }],
     card: {
-      kind: 'compra', verdict: sim.verdict, valorCentavos: valor, parcelas: n, parcelaCentavos, cartao, descricao: nome,
+      kind: 'compra', verdict: advice.level, valorCentavos: valor, parcelas: n, parcelaCentavos, cartao, descricao: nome,
       meses: sim.months.map((m) => ({ month: m.month, withoutCents: m.withoutCents, withCents: m.withCents })),
-      firstDue: cartao ? first.date : null, firstViable: sim.firstViable, estimateNote: sim.estimate?.note ?? null,
+      firstDue: cartao ? first.date : null, firstViable: sim.firstViable, reasons: advice.reasons.map((r) => ({ tone: r.tone, text: r.text })),
     },
-    text: `${sim.verdict}. ${onde} ${sim.sentence}${viavel}${escolha}${sim.estimate?.note ? `\n\nEstimativa do dia a dia, à parte: ${sim.estimate.note}` : ''}`,
+    text: `${advice.level}. ${onde} ${advice.sentence}${motivos ? ` ${motivos}` : ''}${viavel}${escolha}`,
   }
 }
 

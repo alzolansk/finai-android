@@ -278,7 +278,7 @@ export function settled(m: Movement, today: ISODate): boolean {
   return m.date <= today
 }
 
-function settledMovements(contas: Conta[], transacoes: Transacao[], dividas: Divida[], today: ISODate): { start: YM; list: Movement[] } {
+export function settledMovements(contas: Conta[], transacoes: Transacao[], dividas: Divida[], today: ISODate): { start: YM; list: Movement[] } {
   const start = startMonthFor(transacoes, contas, today)
   const months = ymDiff(start, ymOf(today)) + 1
   return { start, list: monthMovements(contas, transacoes, dividas, today, months, start, true).filter((m) => settled(m, today)) }

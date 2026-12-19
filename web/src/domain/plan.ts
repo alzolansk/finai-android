@@ -9,7 +9,10 @@ import {
   type DayBalance, type ExtraMovement, type FreeToSpend, type Movement, freeToSpend, isMainIncome, monthCashFlow, monthLows,
   paymentWindow, project, variableProvision,
 } from './cashflow'
-import { type ISODate, type YM, MONTHS_PT, addDays, addMonths, maxDate, minDate, weekday, ymAdd, ymAtDay, ymEnd, ymOf } from './civil'
+import { type ISODate, type YM, MONTHS_PT, addDays, addMonths, dm, maxDate, minDate, weekday, ymAdd, ymAtDay, ymEnd, ymOf } from './civil'
+import { limitsOf } from './budget'
+import { periodSummaries, periodsUntil } from './cycles'
+import { monthEntries } from './home'
 import { brl0 } from './money'
 import { type AgendaDay, agenda } from './queries'
 import { TIPO, type Snapshot } from './types'
@@ -282,6 +285,155 @@ export function simulatePurchase(s: Snapshot, today: ISODate, input: PurchaseInp
     sentence: verdictSentence(verdict, worst, margin),
     free: { before: freeToSpend(...v, today, margin), after: freeToSpend(...v, today, margin, extra) },
     commitment, firstViable, estimate,
+  }
+}
+
+// ── "Posso comprar?": o conselho ────────────────────────────────────────
+//
+// O veredito do fluxo (`simulatePurchase`) só olha o que está lançado: uma compra que deixa o saldo
+// positivo pode ainda comer o dia a dia do mês, o dinheiro das metas ou o limite da categoria. O
+// conselho junta tudo, só aqui (as projeções gerais, os ciclos e o calendário seguem sem
+// estimativa). Cada camada entra uma vez:
+//   1. fluxo lançado: contas, faturas, parcelas, aportes agendados e a margem de segurança;
+//   2. dia a dia: a média dos gastos variáveis menos o que já foi lançado em cada mês
+//      (`variableProvision`, o que já saiu não é contado de novo);
+//   3. metas: o que cada ciclo (ou mês) ainda pede e não foi lançado, separado no início dele;
+//   4. limite da categoria: o gasto lançado no mês da compra + a compra, contra o limite.
+
+export type AdviceLevel = 'Confortável' | 'Apertado' | 'Não recomendado'
+export type ReasonTone = 'ok' | 'warn' | 'bad'
+
+export interface AdviceReason {
+  /** De onde vem o motivo: fluxo lançado, dia a dia, metas ou limite da categoria. */
+  topic: 'fluxo' | 'dia_a_dia' | 'metas' | 'categoria'
+  tone: ReasonTone
+  text: string
+}
+
+export interface PurchaseAdvice {
+  sim: PurchaseSimulation
+  level: AdviceLevel
+  sentence: string
+  /** Do mais grave para o mais leve. */
+  reasons: AdviceReason[]
+  /** Média mensal do dia a dia e o que ainda falta sair neste mês; nulo sem 2 meses de histórico. */
+  daily: { monthlyCents: number; remainingMonthCents: number } | null
+  /** O que as metas pedem e ainda não foi lançado, de hoje até o fim do horizonte. */
+  goalsPendingCents: number
+  category: { categoria: string; limitCents: number; spentCents: number; afterCents: number } | null
+  /** Menor saldo em cada camada, com a compra: lançado, + dia a dia, + metas. */
+  lows: { cashCents: number; dailyCents: number; goalsCents: number }
+}
+
+/** Passar do limite em até 20% dele é "Apertado"; mais que isso, "Não recomendado". */
+export const CATEGORY_OVER_TOLERANCE = 0.2
+/** Tirar das metas até um quarto do que elas pedem no período é "Apertado"; mais que isso, "Não recomendado". */
+export const GOAL_CUT_TOLERANCE = 0.25
+
+export interface AdviceInput extends PurchaseInput {
+  /** A categoria da compra (para o limite); nula ou sem limite, não pesa. */
+  categoria?: string | null
+}
+
+const lowOf = (p: { lowest: DayBalance }) => p.lowest
+
+export function purchaseAdvice(s: Snapshot, today: ISODate, input: AdviceInput, label = 'Compra simulada'): PurchaseAdvice {
+  const sim = simulatePurchase(s, today, input, label)
+  const margin = sim.marginCents
+  const end = sim.horizonEnd
+  const v = engine(s)
+  const extra = asExtra(sim.schedule.payments, end, label)
+  const provision = variableProvision(...v, today)
+
+  // As metas: o pendente de cada período de hoje até o fim, separado no primeiro dia dele.
+  const goalPeriods = periodSummaries(s, today, periodsUntil(s, today, end)).filter((p) => p.goalsPendingCents > 0)
+  const goalExtras: ExtraMovement[] = goalPeriods.map((p) => ({ date: maxDate(p.period.from, today), cents: -p.goalsPendingCents, label: 'Metas' }))
+  const goalsPending = goalExtras.reduce((a, g) => a - g.cents, 0)
+
+  const cash1 = lowOf(project(...v, today, end, extra))
+  const daily0 = provision ? lowOf(project(...v, today, end, [], provision)) : lowOf(project(...v, today, end))
+  const daily1 = provision ? lowOf(project(...v, today, end, extra, provision)) : cash1
+  const goals0 = lowOf(project(...v, today, end, goalExtras, provision))
+  const goals1 = lowOf(project(...v, today, end, [...extra, ...goalExtras], provision))
+
+  const reasons: AdviceReason[] = []
+  const when = (d: DayBalance) => `em ${dm(d.date)}`
+
+  // 1. fluxo lançado
+  const worst = sim.worst
+  if (worst.withCents < 0) reasons.push({ topic: 'fluxo', tone: 'bad', text: `Pelo que está lançado, faltariam ${brl0(-worst.withCents)} em ${monthName(worst.month)}.` })
+  else if (worst.withCents < margin) reasons.push({ topic: 'fluxo', tone: 'bad', text: `Pelo que está lançado, o saldo de ${monthName(worst.month)} cairia para ${brl0(worst.withCents)}, abaixo da margem de segurança de ${brl0(margin)}.` })
+  else if (worst.withCents - margin < TIGHT_CENTS) reasons.push({ topic: 'fluxo', tone: 'warn', text: `Pelo que está lançado, o menor saldo fica em ${brl0(worst.withCents)} em ${monthName(worst.month)}, perto da margem de segurança.` })
+  else reasons.push({ topic: 'fluxo', tone: 'ok', text: `Contas, faturas e parcelas lançadas cabem: o menor saldo fica em ${brl0(worst.withCents)} em ${monthName(worst.month)}.` })
+
+  // 2. dia a dia
+  let daily: PurchaseAdvice['daily'] = null
+  if (provision) {
+    const known = monthCashFlow(...v, ymOf(today), today)
+    const spent = known.avulsas.filter((t) => t.tipo === TIPO.Gasto).reduce((a, t) => a + t.valorCentavos, 0) +
+      known.payable.filter((c) => !c.recorrente).reduce((a, c) => a + c.valorCentavos, 0)
+    daily = { monthlyCents: provision.monthlyAverageCents, remainingMonthCents: Math.max(0, provision.monthlyAverageCents - spent) }
+    const left = daily.remainingMonthCents > 0 ? `${brl0(daily.remainingMonthCents)} ainda neste mês` : 'o deste mês já foi lançado'
+    const base = `Contando o dia a dia (cerca de ${brl0(provision.monthlyAverageCents)} por mês, ${left})`
+    const before = daily0.cents < 0 ? ' Mesmo sem a compra o saldo já ficaria negativo.' : ''
+    if (daily1.cents < 0) reasons.push({ topic: 'dia_a_dia', tone: 'bad', text: `${base}, faltariam ${brl0(-daily1.cents)} ${when(daily1)}.${before}` })
+    else if (daily1.cents < margin) reasons.push({ topic: 'dia_a_dia', tone: 'warn', text: `${base}, o saldo cairia para ${brl0(daily1.cents)} ${when(daily1)}, abaixo da margem de segurança.` })
+    else reasons.push({ topic: 'dia_a_dia', tone: 'ok', text: `${base}, ainda sobra: o menor saldo fica em ${brl0(daily1.cents)} ${when(daily1)}.` })
+  }
+
+  // 3. metas: a parte da compra que sai do dinheiro das metas (o que o dia a dia já não explicava).
+  if (goalsPending > 0) {
+    const short = (low: DayBalance) => Math.max(0, margin - low.cents)
+    const cut = Math.max(0, (short(goals1) - short(goals0)) - (short(daily1) - short(daily0)))
+    // O período em que o saldo com as metas fica mais baixo: a perda é medida contra o que ele pede.
+    const hit = [...goalPeriods].reverse().find((p) => maxDate(p.period.from, today) <= goals1.date) ?? goalPeriods[0]
+    const due = hit.goalsPendingCents
+    const ratio = Math.min(1, cut / due)
+    if (cut > 0) {
+      const where = hit.period.kind === 'ciclo' ? `no ciclo de ${hit.period.label}` : `em ${monthName(ymOf(hit.period.from))}`
+      reasons.push({
+        topic: 'metas', tone: ratio > GOAL_CUT_TOLERANCE ? 'bad' : 'warn',
+        text: `A compra tiraria ${brl0(Math.min(cut, due))} do que as metas pedem ${where} (${percent(ratio)} dos ${brl0(due)} a guardar).`,
+      })
+    } else if (short(goals0) > 0) {
+      reasons.push({ topic: 'metas', tone: 'warn', text: `Mesmo sem a compra, os aportes das metas (${brl0(goalsPending)} até ${dm(end)}) já não cabem inteiros.` })
+    } else reasons.push({ topic: 'metas', tone: 'ok', text: `Os aportes das metas continuam cabendo (${brl0(goalsPending)} até ${dm(end)}).` })
+  }
+
+  // 4. limite da categoria, no mês da compra: o que já foi lançado + a compra (cartão conta pela data da compra).
+  let category: PurchaseAdvice['category'] = null
+  const cat = input.categoria?.trim()
+  if (cat) {
+    const month = ymOf(sim.input.data)
+    const limit = limitsOf(s, month).get(cat) ?? (month > ymOf(today) ? limitsOf(s, ymOf(today)).get(cat) : undefined)
+    if (limit != null) {
+      const spentCat = monthEntries(s.transacoes, month).filter((t) => t.categoria === cat && t.data <= today).reduce((a, t) => a + t.valorCentavos, 0)
+      const after = spentCat + input.valorCentavos
+      category = { categoria: cat, limitCents: limit, spentCents: spentCat, afterCents: after }
+      const left = Math.max(0, limit - spentCat)
+      if (after > limit) {
+        const over = after - limit
+        reasons.push({
+          topic: 'categoria', tone: over > limit * CATEGORY_OVER_TOLERANCE ? 'bad' : 'warn',
+          text: `${cat} passaria ${brl0(over)} do limite de ${brl0(limit)} em ${monthName(month)} (restavam ${brl0(left)}).`,
+        })
+      } else reasons.push({ topic: 'categoria', tone: 'ok', text: `Cabe no limite de ${cat}: restavam ${brl0(left)} e sobram ${brl0(limit - after)}.` })
+    }
+  }
+
+  const rank: Record<ReasonTone, number> = { bad: 0, warn: 1, ok: 2 }
+  reasons.sort((a, b) => rank[a.tone] - rank[b.tone])
+  const level: AdviceLevel = reasons.some((r) => r.tone === 'bad') ? 'Não recomendado' : reasons.some((r) => r.tone === 'warn') ? 'Apertado' : 'Confortável'
+  const bads = reasons.filter((r) => r.tone === 'bad').length
+  const warns = reasons.filter((r) => r.tone === 'warn').length
+  const sentence = level === 'Confortável'
+    ? 'Cabe com folga: contas lançadas, dia a dia, metas e limite continuam de pé.'
+    : level === 'Apertado'
+      ? `Cabe, mas aperta: ${warns === 1 ? 'um ponto pede atenção' : `${warns} pontos pedem atenção`}.`
+      : `Melhor não agora: ${bads === 1 ? 'um ponto não fecha' : `${bads} pontos não fecham`}.`
+  return {
+    sim, level, sentence, reasons, daily, goalsPendingCents: goalsPending, category,
+    lows: { cashCents: cash1.cents, dailyCents: daily1.cents, goalsCents: goals1.cents },
   }
 }
 
